@@ -300,6 +300,7 @@ public:
     file_handle(const file_handle&) = delete;
     file_handle& operator=(const file_handle&) = delete;
     HANDLE get() const { return h_; }
+    HANDLE* ptr() { return &h_; }
     HANDLE release() { HANDLE t = h_; h_ = nullptr; return t; }
     explicit operator bool() const { return h_ != nullptr; }
 };
