@@ -129,17 +129,15 @@ struct reparse_info {
     nstring print_name() const;
 };
 
-typedef struct file_directory_info_t {
-	nstring name;
-	// not doing file index because it's different to fileid which we use in overloaded open
-	LONGLONG ctime;
-	LONGLONG atime;
-	LONGLONG wtime;
-	LONGLONG mtime;
-	LONGLONG size;
-	LONGLONG asize;
-	ULONG attrib;
-} file_directory_info;
+struct file_attrs {       // everything a handle can answer cheaply
+    LONGLONG ctime, atime, wtime, mtime;
+    LONGLONG size, asize;
+    ULONG attrib;
+};
+
+struct file_directory_info : file_attrs {   // adds name for directory-listing context
+    nstring name;
+};
 
 typedef struct mount_point_t
 {
@@ -250,46 +248,61 @@ NTDLL_FILE_EXPORTS
 		const HANDLE open(ULONGLONG fileId, ACCESS_MASK access, ULONG share, ULONG disposition, ULONG options, ULONG oa_flags = 0) const;
 
 		std::vector<file_directory_info> read_directory(npath p) const;
-		file_directory_info get_info(npath p) const;
 
 		void close(HANDLE h) const;
 		bool exists(npath p) const;
 		bool dir_exists(npath p) const;
 		bool is_fs(npath p) const;
 
-
 		UINT64 disk_size(HANDLE hDevice) const;
 		std::vector<nstring> mounts() const;
-		void dismount(npath dev) const;
+		void dismount(HANDLE hDevice) const;
 		void rename(npath sp, npath dp, BOOLEAN replace);
 		// PIDs of other processes holding a handle open on p (not a handle count -- see .cpp)
-		std::vector<ULONG_PTR> processes_using(npath p) const;
+		std::vector<ULONG_PTR> processes_using(HANDLE hFile) const;
 		const nstring get_type(npath p) const;
-		void set_info(npath p, file_directory_info f) const;
+		const nstring get_type(HANDLE hFile) const;
+
+		file_directory_info get_info(npath p) const;
+		file_attrs get_info(HANDLE hFile) const;
+		void set_info(HANDLE hFile, file_attrs f) const;
+
+		LONGLONG get_size(HANDLE hFile) const;
 		void delete_file(npath p, bool ignore_readonly = false) const;
 
 		ULONG read_data(HANDLE h, void* buf, ULONG len) const;
 		void write_data(HANDLE h, const void* buf, ULONG len) const;
 
 		// Read all EAs as a raw FILE_FULL_EA_INFORMATION chain; returns empty if none.
-		std::vector<BYTE> read_ea(npath p) const;
-		void write_ea(npath p, const std::vector<BYTE>& ea) const;
+		std::vector<BYTE> read_ea(HANDLE h) const;
+		void write_ea(HANDLE h, const std::vector<BYTE>& ea) const;
 
-		//void read_reparse_raw(npath p, ULONG& tag, USHORT& dataLen, std::vector<BYTE>& data) const;
-		// 		void write_reparse(npath p, ULONG ReparseTag, USHORT ReparseDataLength, unsigned char* ReparseData) const;
-		void write_reparse(npath p, reparse_info r) const;
-		reparse_info read_reparse(npath p) const;
+		void write_reparse(HANDLE hDir, reparse_info r) const;
+		reparse_info read_reparse(HANDLE h) const;
 		reparse_info reparse_symlink(nstring target, nstring display, bool relative) const;
 		reparse_info reparse_junction(npath dest, npath target) const;
 
 		void create_file(npath p) const;
 		void create_directory(npath p) const;
-		void create_hardlink(npath src, npath dest);
+		void create_hardlink(HANDLE hFile, npath dest);
 		//void create_symlink(npath dest, npath target, bool directory, bool relative) const;
 		//void create_junction(npath dest, npath target) const;
 
-
-
 	};
+
+class file_handle {
+    HANDLE h_ = nullptr;
+    _NtClose_t close_ = nullptr;
+public:
+    explicit file_handle(HANDLE h, _NtClose_t fn) : h_(h), close_(fn) {}
+    ~file_handle() { if (h_) close_(h_); }
+    file_handle(file_handle&& o) noexcept : h_(o.release()), close_(o.close_) {}
+    file_handle(const file_handle&) = delete;
+    file_handle& operator=(const file_handle&) = delete;
+    HANDLE get() const { return h_; }
+    HANDLE release() { HANDLE t = h_; h_ = nullptr; return t; }
+    explicit operator bool() const { return h_ != nullptr; }
+};
+
 }
 #endif

@@ -245,14 +245,14 @@ NTDLL_FILE_EXPORTS
 				nstring name = nstring(pInfo->FileName, pInfo->FileNameLength);
 				//std::cerr << "NtixFileLib::read_directory DEBUG: adding: " << name << std::endl;
 				file_directory_info entry = {
-					name,
-					pInfo->CreationTime.QuadPart,
+					{pInfo->CreationTime.QuadPart,
 					pInfo->LastAccessTime.QuadPart,
 					pInfo->LastWriteTime.QuadPart,
 					pInfo->ChangeTime.QuadPart,
 					pInfo->EndOfFile.QuadPart,
 					pInfo->AllocationSize.QuadPart,
-					pInfo->FileAttributes
+					pInfo->FileAttributes},
+					name
 				};
 				list.push_back(entry);
 				if (pInfo->NextEntryOffset == 0) break;
@@ -311,19 +311,12 @@ NTDLL_FILE_EXPORTS
 		return mlist;
 	}
 
-	void NtixFileLib::dismount(npath dev) const
+	void NtixFileLib::dismount(HANDLE hDevice) const
 	{
-
-	    HANDLE hDevice = open(dev, FILE_READ_DATA | SYNCHRONIZE,
-            FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-            FILE_OPEN, FILE_SYNCHRONOUS_IO_NONALERT);
-
 		IO_STATUS_BLOCK isb;
 
 		NTSTATUS status = fscontrol(hDevice, NULL, NULL, NULL, &isb, FSCTL_DISMOUNT_VOLUME,
             NULL, 0, NULL, 0);
-
-		close(hDevice);
 
 		if (!NT_SUCCESS(status))
 			throw nexception("NtixFileLib::dismount device_ioctl", status);
@@ -366,10 +359,8 @@ NTDLL_FILE_EXPORTS
 	// NT has no per-file handle count: ObjectBasicInformation.HandleCount is per FILE_OBJECT,
 	// and every NtCreateFile makes a new one, so it's always 1 on our own handle.
 	// FileProcessIdsUsingFileInformation asks the file system which processes have it open.
-	std::vector<ULONG_PTR> NtixFileLib::processes_using(npath p) const
+	std::vector<ULONG_PTR> NtixFileLib::processes_using(HANDLE hFile) const
 	{
-		HANDLE hFile = open(p, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-							FILE_OPEN, FILE_OPEN_REPARSE_POINT | FILE_OPEN_FOR_BACKUP_INTENT, 0);
 
 		std::vector<BYTE> buffer(sizeof(FILE_PROCESS_IDS_USING_FILE_INFORMATION) + 63 * sizeof(ULONG_PTR));
 		IO_STATUS_BLOCK isb;
@@ -381,7 +372,6 @@ NTDLL_FILE_EXPORTS
 				break;
 			buffer.resize(buffer.size() * 2);
 		}
-		close(hFile);
 		if (!NT_SUCCESS(status))
 			throw nexception("NtixFileLib::processes_using query_information", status);
 
@@ -416,21 +406,64 @@ NTDLL_FILE_EXPORTS
 
 	}
 
-	file_directory_info NtixFileLib::get_info(npath p) const
+	const nstring NtixFileLib::get_type(HANDLE hFile) const
 	{
-		HANDLE hFile = open(p, FILE_READ_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-							FILE_OPEN, FILE_OPEN_REPARSE_POINT |  FILE_OPEN_FOR_BACKUP_INTENT, 0);
 
 		FILE_NETWORK_OPEN_INFORMATION fbi;
 		IO_STATUS_BLOCK isb;
 
+		NTSTATUS s = query_information(hFile, &isb, &fbi, sizeof(FILE_NETWORK_OPEN_INFORMATION), FileNetworkOpenInformation);
+		if (!NT_SUCCESS(s))
+			throw nexception("NtixFileLib::get_info query_information",s);
+
+		if((fbi.FileAttributes & 0x410) == 0x410)
+		    return "Reparse-Directory";
+
+		if (fbi.FileAttributes & 0x400)
+			return "Reparse";
+
+		if (fbi.FileAttributes & 0x10)
+			return "Directory";
+
+		return "File";
+
+	}
+	// this tends to be used as an atomic operation
+	file_directory_info NtixFileLib::get_info(npath p) const
+	{
+
+		FILE_NETWORK_OPEN_INFORMATION fbi;
+		IO_STATUS_BLOCK isb;
+
+		HANDLE hFile = open(p,SYNCHRONIZE|FILE_READ_ATTRIBUTES,FILE_SHARE_READ,FILE_OPEN,FILE_OPEN_REPARSE_POINT|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
 		NTSTATUS s = query_information(hFile, &isb, &fbi, sizeof(FILE_NETWORK_OPEN_INFORMATION), FileNetworkOpenInformation);
 		close(hFile);
 		if (!NT_SUCCESS(s))
 			throw nexception("NtixFileLib::get_info query_information",s);
 
 		return {
+			{fbi.CreationTime.QuadPart,
+			fbi.LastAccessTime.QuadPart,
+			fbi.LastWriteTime.QuadPart,
+			fbi.ChangeTime.QuadPart,
+			fbi.EndOfFile.QuadPart,
+			fbi.AllocationSize.QuadPart,
+			fbi.FileAttributes},
 			p.nstr(),
+
+		};
+	}
+
+	file_attrs NtixFileLib::get_info(HANDLE hFile) const
+	{
+		FILE_NETWORK_OPEN_INFORMATION fbi;
+		IO_STATUS_BLOCK isb;
+
+		NTSTATUS s = query_information(hFile, &isb, &fbi, sizeof(FILE_NETWORK_OPEN_INFORMATION), FileNetworkOpenInformation);
+		if (!NT_SUCCESS(s))
+			throw nexception("NtixFileLib::get_info query_information",s);
+
+		return {
 			fbi.CreationTime.QuadPart,
 			fbi.LastAccessTime.QuadPart,
 			fbi.LastWriteTime.QuadPart,
@@ -441,10 +474,8 @@ NTDLL_FILE_EXPORTS
 		};
 	}
 
-	void NtixFileLib::set_info(npath p, file_directory_info f) const
+	void NtixFileLib::set_info(HANDLE hFile, file_attrs f) const
 	{
-		HANDLE hFile = open(p, FILE_WRITE_ATTRIBUTES, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-							FILE_OPEN, FILE_OPEN_REPARSE_POINT |  FILE_OPEN_FOR_BACKUP_INTENT, 0);
 
 		// FileNetworkOpenInformation is query-only; FileBasicInformation is the settable
 		// subset (times + attributes). size/asize are ignored -- those are
@@ -466,9 +497,20 @@ NTDLL_FILE_EXPORTS
 		fbi.FileAttributes = attrib ? attrib : FILE_ATTRIBUTE_NORMAL;
 
 		NTSTATUS s = set_information(hFile, &isb, &fbi, sizeof(FILE_BASIC_INFORMATION), FileBasicInformation);
-		close(hFile);
 		if (!NT_SUCCESS(s))
 			throw nexception("NtixFileLib::set_info set_information",s);
+	}
+
+	LONGLONG NtixFileLib::get_size(HANDLE hFile) const
+	{
+		FILE_NETWORK_OPEN_INFORMATION fbi;
+		IO_STATUS_BLOCK isb;
+
+		NTSTATUS s = query_information(hFile, &isb, &fbi, sizeof(FILE_NETWORK_OPEN_INFORMATION), FileNetworkOpenInformation);
+		if (!NT_SUCCESS(s))
+			throw nexception("NtixFileLib::get_size query_information",s);
+
+		return fbi.EndOfFile.QuadPart;
 	}
 
 	// POSIX semantics unlink the name immediately, even while other processes hold it
@@ -521,11 +563,8 @@ NTDLL_FILE_EXPORTS
 			throw nexception("NtixFileLib::write_data", s);
 	}
 
-	std::vector<BYTE> NtixFileLib::read_ea(npath p) const
+	std::vector<BYTE> NtixFileLib::read_ea(HANDLE h) const
 	{
-		HANDLE h = open(p, FILE_READ_EA | SYNCHRONIZE,
-			FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-			FILE_OPEN, FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_FOR_BACKUP_INTENT);
 
 		std::vector<BYTE> buf(65536);
 		IO_STATUS_BLOCK isb = {};
@@ -543,7 +582,6 @@ NTDLL_FILE_EXPORTS
 			buf.resize(buf.size() * 2);
 		}
 
-		close(h);
 		if (!NT_SUCCESS(s))
 			throw nexception("NtixFileLib::read_ea", s);
 
@@ -551,24 +589,18 @@ NTDLL_FILE_EXPORTS
 		return buf;
 	}
 
-	void NtixFileLib::write_ea(npath p, const std::vector<BYTE>& ea) const
+	void NtixFileLib::write_ea(HANDLE h, const std::vector<BYTE>& ea) const
 	{
 		if (ea.empty()) return;
-		HANDLE h = open(p, FILE_WRITE_EA | SYNCHRONIZE,
-			FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-			FILE_OPEN, FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_FOR_BACKUP_INTENT);
+
 		IO_STATUS_BLOCK isb = {};
 		NTSTATUS s = set_ea(h, &isb, const_cast<BYTE*>(ea.data()), (ULONG)ea.size());
-		close(h);
 		if (!NT_SUCCESS(s))
 			throw nexception("NtixFileLib::write_ea", s);
 	}
 
-	reparse_info NtixFileLib::read_reparse(npath p) const
+	reparse_info NtixFileLib::read_reparse(HANDLE h) const
 	{
-		HANDLE h = open(p, FILE_READ_DATA | SYNCHRONIZE,
-			FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-			FILE_OPEN, FILE_OPEN_REPARSE_POINT | FILE_SYNCHRONOUS_IO_NONALERT | FILE_OPEN_FOR_BACKUP_INTENT, 0);
 
 		IO_STATUS_BLOCK isb;
 		std::vector<BYTE> buffer(MAXIMUM_REPARSE_DATA_BUFFER_SIZE);
@@ -576,7 +608,7 @@ NTDLL_FILE_EXPORTS
 
 		NTSTATUS s = fscontrol(h, NULL, NULL, NULL, &isb, FSCTL_GET_REPARSE_POINT,
 			NULL, 0, rdb, (ULONG)buffer.size());
-		close(h);
+
 		if (!NT_SUCCESS(s))
 			throw nexception("NtixFileLib::read_reparse", s);
 
@@ -585,15 +617,12 @@ NTDLL_FILE_EXPORTS
 		return r;
 	}
 
-	void NtixFileLib::write_reparse(npath p, reparse_info rp) const
+	void NtixFileLib::write_reparse(HANDLE hDir, reparse_info rp) const
 	{
-		HANDLE hDir = open(p, FILE_WRITE_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-							FILE_OPEN, FILE_OPEN_REPARSE_POINT | FILE_OPEN_FOR_BACKUP_INTENT, 0);
 
 		IO_STATUS_BLOCK isb;
 		NTSTATUS status = fscontrol(hDir, NULL, NULL, NULL, &isb, FSCTL_SET_REPARSE_POINT,
 			rp.raw.data(), (ULONG)rp.raw.size(), NULL, 0);
-		close(hDir);
 
 		if (!NT_SUCCESS(status))
 			throw nexception("NtixFileLib::write_reparse fscontrol", status);
@@ -614,12 +643,9 @@ NTDLL_FILE_EXPORTS
 		close(h);
 	}
 
-	void NtixFileLib::create_hardlink(npath src, npath dest)
+	void NtixFileLib::create_hardlink(HANDLE hFile, npath dest)
 	{
 		// FILE_LINK_INFORMATION has identical layout to FILE_RENAME_INFORMATION
-		HANDLE hFile = open(src, FILE_READ_ATTRIBUTES | SYNCHRONIZE,
-			FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
-			FILE_OPEN, FILE_NON_DIRECTORY_FILE | FILE_OPEN_FOR_BACKUP_INTENT | FILE_SYNCHRONOUS_IO_NONALERT, 0);
 
 		ULONG fliSize = sizeof(FILE_RENAME_INFORMATION) + dest.wsize();
 		std::vector<BYTE> buffer(fliSize, 0);
@@ -631,7 +657,6 @@ NTDLL_FILE_EXPORTS
 
 		IO_STATUS_BLOCK isb;
 		NTSTATUS status = set_information(hFile, &isb, fli, fliSize, FileLinkInformation);
-		close(hFile);
 		if (!NT_SUCCESS(status))
 			throw nexception("NtixFileLib::create_hardlink", status);
 	}
