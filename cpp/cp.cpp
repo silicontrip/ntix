@@ -129,10 +129,19 @@ class NtixCp {
             LONGLONG start = 0;
             if (progress_)
             {
+
                 try {
-                    total = nfl->get_info(s.resolve()).size;
+                    nstring stype = nol->get_type(s.resolve());
+                    if ((stype == "Volume" || stype == "Device") && unmount_)
+                        total = nfl->disk_size(hSrc);
+                    else
+                        total = 0;
                 } catch (...) {
-                    total = 0;
+                    try {
+                        total = nfl->get_info(s.resolve()).size;
+                    } catch (...) {
+                        total = 0;
+                    }
                 }
                 start = scl->system_time();
             }

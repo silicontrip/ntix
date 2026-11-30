@@ -299,7 +299,6 @@ NTDLL_FILE_EXPORTS
 		if (!NT_SUCCESS(status))
 			throw nexception("NtixFileLib::mounts device_ioctl", status);
 
-
 		std::vector<nstring> mlist;
 		for (ULONG i=0; i<mp->NumberOfMountPoints; i++)
 		{
