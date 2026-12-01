@@ -81,7 +81,7 @@ class NtixCp {
             cerr << '\r' << line << flush;
         }
 
-        void copy_data(HANDLE hSrc, HANDLE hDst, LONGLONG total) const
+        void copy_data(const handle& hSrc, const handle& hDst, LONGLONG total) const
         {
             NtixCoreLib* ncl = NtixCoreLib::get_instance();
             NtixFileLib* nfl = NtixFileLib::get_instance();
@@ -165,14 +165,14 @@ class NtixCp {
 		bool unmount_; // u
 		int blocksize_; // b
 
-        static void copy_reparse(HANDLE hSrc, npath d)
+        static void copy_reparse(const handle& hSrc, npath d)
         {
             NtixFileLib* nfl = NtixFileLib::get_instance();
             reparse_info r = nfl->read_reparse(hSrc);
 
             nstring type = nfl->get_type(hSrc);
 
-            HANDLE hDst;
+            handle hDst;
             if (type == "Reparse-Directory")
                 hDst = nfl->open(d.resolve(),FILE_WRITE_DATA|SYNCHRONIZE,FILE_SHARE_READ,FILE_CREATE,FILE_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
             else
@@ -187,7 +187,7 @@ class NtixCp {
             NtixFileLib::get_instance()->create_directory(d.resolve());
         }
 
-        static void copy_attr(HANDLE hSrc, HANDLE hDst)
+        static void copy_attr(const handle& hSrc, const handle& hDst)
         {
 
             #ifdef DEBUG
@@ -199,7 +199,7 @@ class NtixCp {
             nfl->set_info(hDst, fdi);
         }
 
-        static void copy_ea(HANDLE hSrc, HANDLE hDst)
+        static void copy_ea(const handle& hSrc, const handle& hDst)
         {
             NtixFileLib* nfl = NtixFileLib::get_instance();
             vector<BYTE> ea = nfl->read_ea(hSrc);
@@ -207,7 +207,7 @@ class NtixCp {
                 nfl->write_ea(hDst, ea);
         }
 
-        static void copy_acl(HANDLE hSrc, HANDLE hDst)
+        static void copy_acl(const handle& hSrc, const handle& hDst)
         {
             // read source acl
             // remove inherited
@@ -216,7 +216,7 @@ class NtixCp {
             // write acl
         }
 
-        static void copy_ads(HANDLE hSrc, HANDLE hDst)
+        static void copy_ads(const handle& hSrc, const handle& hDst)
         {
             // list ADS
             //  for (ads name)
@@ -235,12 +235,12 @@ class NtixCp {
 		    NtixFileLib* nfl = NtixFileLib::get_instance();
 			NtixObjectLib* nol = NtixObjectLib::get_instance();
 
-			HANDLE hSrc;
-			HANDLE hDst;
+			handle hSrc;
+			handle hDst;
 
  			if (hardlink_)
  			{
-		        hSrc = open(s.resolve(),SYNCHRONIZE|FILE_WRITE_DATA,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_OPEN_REPARSE_POINT|FILE_SYNCHRONOUS_IO_NONALERT);
+		        hSrc = nfl->open(s.resolve(),SYNCHRONIZE|FILE_WRITE_DATA,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_OPEN_REPARSE_POINT|FILE_SYNCHRONOUS_IO_NONALERT);
 
 				make_hardlink(hSrc, d);
 				return;
@@ -253,14 +253,14 @@ class NtixCp {
 
 			if (follow) {
 			    if (preserve_)
-			        hSrc = open(s.resolve(),SYNCHRONIZE|FILE_READ_DATA|FILE_READ_ATTRIBUTES|READ_CONTROL|FILE_READ_EA,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
+			        hSrc = nfl->open(s.resolve(),SYNCHRONIZE|FILE_READ_DATA|FILE_READ_ATTRIBUTES|READ_CONTROL|FILE_READ_EA,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
 			    else
-			        hSrc = open(s.resolve(),SYNCHRONIZE|FILE_READ_DATA,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
+			        hSrc = nfl->open(s.resolve(),SYNCHRONIZE|FILE_READ_DATA,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
 			} else {
 			    if (preserve_)
-			        hSrc = open(s.resolve(),SYNCHRONIZE|FILE_READ_DATA|FILE_READ_ATTRIBUTES|READ_CONTROL|FILE_READ_EA,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_OPEN_REPARSE_POINT|FILE_SYNCHRONOUS_IO_NONALERT);
+			        hSrc = nfl->open(s.resolve(),SYNCHRONIZE|FILE_READ_DATA|FILE_READ_ATTRIBUTES|READ_CONTROL|FILE_READ_EA,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_OPEN_REPARSE_POINT|FILE_SYNCHRONOUS_IO_NONALERT);
 			    else
-			        hSrc = open(s.resolve(),SYNCHRONIZE|FILE_READ_DATA,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_OPEN_REPARSE_POINT|FILE_SYNCHRONOUS_IO_NONALERT);
+			        hSrc = nfl->open(s.resolve(),SYNCHRONIZE|FILE_READ_DATA,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_OPEN_REPARSE_POINT|FILE_SYNCHRONOUS_IO_NONALERT);
 			}
 
             LONGLONG total = 0;
@@ -281,7 +281,6 @@ class NtixCp {
 				    cerr << "cp: " << s << ": unsupported object" << endl;
 					return;
 				}
-
 			}
 			if (d.type() == "Object") {
 			    nstring otype = nol->get_type(s);
