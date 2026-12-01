@@ -8,12 +8,14 @@
 #include "nstring.hpp"
 
 #define NTDLL_CORE_EXPORTS \
+	X(NtClose, NTSTATUS, (HANDLE)) \
+	X(NtQuerySystemTime, NTSTATUS, (PLARGE_INTEGER)) \
+	X(NtShutdownSystem, NTSTATUS, (ULONG)) \
 	X(RtlAdjustPrivilege,NTSTATUS,(ULONG, BOOLEAN, BOOLEAN, PBOOLEAN)) \
 	X(RtlMultiByteToUnicodeN, NTSTATUS, (WCHAR*, ULONG, PULONG, const char*, ULONG)) \
 	X(RtlUnicodeToMultiByteN, NTSTATUS, (char*, ULONG, PULONG, const WCHAR*, ULONG)) \
-	X(RtlGetFullPathName_U, NTSTATUS, (PCWSTR, ULONG, PWSTR, PWSTR*)) \
-	X(NtQuerySystemTime, NTSTATUS, (PLARGE_INTEGER)) \
-	X(NtShutdownSystem, NTSTATUS, (ULONG))
+	X(RtlGetFullPathName_U, NTSTATUS, (PCWSTR, ULONG, PWSTR, PWSTR*))
+
 
 #define X(name, ret, args) typedef ret (NTAPI *_##name##_t) args;
 NTDLL_CORE_EXPORTS
@@ -33,6 +35,21 @@ NTDLL_CORE_EXPORTS
 // );
 
 namespace ntix {
+
+class handle {
+    HANDLE h_ = nullptr;
+    _NtClose_t close_ = nullptr;
+public:
+    explicit handle(HANDLE h, _NtClose_t fn) : h_(h), close_(fn) {}
+    ~handle() { if (h_) close_(h_); }
+    handle(handle&& o) noexcept : h_(o.release()), close_(o.close_) {}
+    handle(const handle&) = delete;
+    handle& operator=(const handle&) = delete;
+    HANDLE get() const { return h_; }
+    HANDLE* ptr() { return &h_; }
+    HANDLE release() { HANDLE t = h_; h_ = nullptr; return t; }
+    explicit operator bool() const { return h_ != nullptr; }
+};
 
 	class NtixCoreLib {
 	private:
