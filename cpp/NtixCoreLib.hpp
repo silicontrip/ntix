@@ -40,6 +40,7 @@ class handle {
     HANDLE h_ = nullptr;
     _NtClose_t close_ = nullptr;
 public:
+    handle() noexcept : h_(nullptr), close_(nullptr) {}
     explicit handle(HANDLE h, _NtClose_t fn) : h_(h), close_(fn) {}
     ~handle() { if (h_) close_(h_); }
     handle(handle&& o) noexcept : h_(o.release()), close_(o.close_) {}
