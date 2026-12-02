@@ -187,25 +187,30 @@ class NtixCp {
         static void copy_reparse(npath s, npath d)
         {
             NtixFileLib* nfl = NtixFileLib::get_instance();
-            ULONG tag;
-            USHORT dataLen;
             vector<BYTE> data;
-            nfl->read_reparse_raw(s.resolve(), tag, dataLen, data);
-            if (tag == IO_REPARSE_TAG_MOUNT_POINT)
-                nfl->create_directory(d.resolve());
-            else
-                nfl->create_file(d.resolve());
-            nfl->write_reparse(d, tag, dataLen, data.data());
+            reparse_info r = nfl->read_reparse(s.resolve());
+		nstring stype = nfl->get_type(s.resolve());
+		if (stype == "Reparse-Directory")
+			nfl->create_directory(d.resolve());
+		else
+			nfl->create_file(d.resolve());
+            nfl->write_reparse(d,r);
         }
 
         static void make_reparse(npath s, npath d, int type)
         {
             // type: 0=symlink file, 1=symlink dir, 2=junction
-            NtixFileLib* nfl = NtixFileLib::get_instance();
-            if (type == 2)
-                nfl->create_junction(d.resolve(), s.resolve());
-            else
-                nfl->create_symlink(d.resolve(), s.resolve(), type == 1, false);
+		NtixFileLib* nfl = NtixFileLib::get_instance();
+		reparse_info r;
+
+		if (type == 2)
+			r = nfl->reparse_junction(s,s);
+		else
+			r= nfl->reparse_symlink(s.resolve().nstr(), s.nstr(), type == 1);
+
+		HANDLE hDest = nfl->open(d.resolve(),SYNCHRONIZE|FILE_WRITE_DATA,FILE_SHARE_READ,FILE_CREATE,FILE_NON_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
+		nfl->close(hDest);
+		nfl->write_reparse(d,r);
         }
 
 	public:
@@ -280,11 +285,14 @@ class NtixCp {
 				NtixFileLib::get_instance()->create_hardlink(s.resolve(), d.resolve());
 			} else if (symboliclink_) {
 				bool isdir = NtixFileLib::get_instance()->dir_exists(s.resolve());
-				NtixFileLib::get_instance()->create_symlink(d.resolve(), s.resolve(), isdir, false);
+				reparse_info r = nfl->reparse_symlink(s.resolve().nstr(),s.nstr(),isdir);
+				HANDLE hDest = nfl->open(d.resolve(),FILE_WRITE_DATA|SYNCHRONIZE,FILE_SHARE_READ,FILE_CREATE,FILE_NON_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
+				nfl->close(hDest);
+				nfl->write_reparse(d.resolve(),r);
 			} else {
 				if (follow)
-			    {
-			        copy_data(s,d);
+				{
+					copy_data(s,d);
 					if (preserve_) {
 						copy_attr(s,d);
 						copy_ea(s,d);
