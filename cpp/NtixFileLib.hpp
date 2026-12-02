@@ -3,6 +3,7 @@
 
 #include <string>
 #include <vector>
+#include <unordered_map>
 
 #include "NtixCoreLib.hpp"
 #include "NtixLoader.hpp"
@@ -275,6 +276,10 @@ NTDLL_FILE_EXPORTS
 		// Read all EAs as a raw FILE_FULL_EA_INFORMATION chain; returns empty if none.
 		std::vector<BYTE> read_ea(npath p) const;
 		void write_ea(npath p, const std::vector<BYTE>& ea) const;
+
+		// Parse a raw EA buffer into name→value pairs.
+		static std::unordered_map<nstring, std::vector<BYTE>>
+		    parse_ea(const std::vector<BYTE>& raw);
 
 		//void read_reparse_raw(npath p, ULONG& tag, USHORT& dataLen, std::vector<BYTE>& data) const;
 		// 		void write_reparse(npath p, ULONG ReparseTag, USHORT ReparseDataLength, unsigned char* ReparseData) const;

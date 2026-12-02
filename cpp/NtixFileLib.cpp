@@ -565,6 +565,31 @@ NTDLL_FILE_EXPORTS
 			throw nexception("NtixFileLib::write_ea", s);
 	}
 
+	std::unordered_map<nstring, std::vector<BYTE>>
+	NtixFileLib::parse_ea(const std::vector<BYTE>& raw)
+	{
+		std::unordered_map<nstring, std::vector<BYTE>> result;
+		if (raw.empty()) return result;
+
+		const BYTE* p = raw.data();
+		const BYTE* end = p + raw.size();
+
+		for (;;) {
+			if (p + sizeof(FILE_FULL_EA_INFORMATION) > end) break;
+			const FILE_FULL_EA_INFORMATION* ea = reinterpret_cast<const FILE_FULL_EA_INFORMATION*>(p);
+
+			// EaName is null-terminated ASCII; EaNameLength excludes the terminator
+			nstring key(ea->EaName);  // const char* constructor
+			const BYTE* value = reinterpret_cast<const BYTE*>(ea->EaName) + ea->EaNameLength + 1;
+			result.emplace(std::move(key), std::vector<BYTE>(value, value + ea->EaValueLength));
+
+			if (ea->NextEntryOffset == 0) break;
+			p += ea->NextEntryOffset;
+		}
+
+		return result;
+	}
+
 
 	reparse_info NtixFileLib::read_reparse(npath p) const
 	{
