@@ -76,7 +76,7 @@ int main (int argc, char* argv[])
 		{
 		    try {
 			npath plink(mlink);
-			HANDLE dev = nfl->open(plink,SYNCHRONIZE|FILE_GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,FILE_OPEN,FILE_NON_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
+			handle dev = nfl->open(plink,SYNCHRONIZE|FILE_GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,FILE_OPEN,FILE_NON_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
 			fs_info fs = nfl->get_fs_info(dev);
 			nstring fsopt = fs_opts(fs.attr());
 			nfl->close(dev);
