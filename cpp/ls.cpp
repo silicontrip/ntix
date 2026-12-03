@@ -149,9 +149,9 @@ class NtixLs {
 
 		reparse_info read_reparse (npath p)
 		{
-		    NtixFileLib* nfl = NtixFileLib::get_instance();
-		    handle hSrc = nfl->open(p.resolve(),FILE_GENERIC_READ|SYNCHRONIZE,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
-			reparse_info rl = NtixFileLib::get_instance()->read_reparse(hSrc);
+			NtixFileLib* nfl = NtixFileLib::get_instance();
+			handle hSrc = nfl->open(p.resolve(),FILE_GENERIC_READ|SYNCHRONIZE,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_OPEN_REPARSE_POINT|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
+			reparse_info rl = nfl->read_reparse(hSrc);
 			nfl->close(hSrc);
 			return rl;
 		}
