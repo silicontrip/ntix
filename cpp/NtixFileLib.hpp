@@ -244,8 +244,8 @@ NTDLL_FILE_EXPORTS
 // FILE_SYNCHRONOUS_IO_NONALERT synchronous I/O (needs SYNCHRONIZE in DesiredAccess)
 // FILE_SEQUENTIAL_ONLY        hint: sequential access pattern
 
-		const handle open(npath p, ACCESS_MASK access, ULONG share, ULONG disposition, ULONG options, ULONG oa_flags = 0) const;
-		const handle open(ULONGLONG fileId, ACCESS_MASK access, ULONG share, ULONG disposition, ULONG options, ULONG oa_flags = 0) const;
+		handle open(npath p, ACCESS_MASK access, ULONG share, ULONG disposition, ULONG options, ULONG oa_flags = 0) const;
+		handle open(ULONGLONG fileId, ACCESS_MASK access, ULONG share, ULONG disposition, ULONG options, ULONG oa_flags = 0) const;
 
 		std::vector<file_directory_info> read_directory(npath p) const;
 

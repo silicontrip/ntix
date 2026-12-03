@@ -124,7 +124,7 @@ NTDLL_FILE_EXPORTS
 			throw nexception("NtixFileLib::close",status); // has this call ever failed?
 	}
 
-	const handle NtixFileLib::open(npath p, ACCESS_MASK access, ULONG share, ULONG disposition, ULONG options, ULONG oa_flags) const
+	handle NtixFileLib::open(npath p, ACCESS_MASK access, ULONG share, ULONG disposition, ULONG options, ULONG oa_flags) const
 	{
 		handle hFile(nullptr,_NtClose);
 		IO_STATUS_BLOCK isb;
@@ -135,7 +135,7 @@ NTDLL_FILE_EXPORTS
 		return hFile;
 	}
 
-	const handle NtixFileLib::open(ULONGLONG fileId, ACCESS_MASK access, ULONG share, ULONG disposition, ULONG options, ULONG oa_flags) const
+	handle NtixFileLib::open(ULONGLONG fileId, ACCESS_MASK access, ULONG share, ULONG disposition, ULONG options, ULONG oa_flags) const
 	{
 		handle hFile(nullptr,_NtClose);
 
