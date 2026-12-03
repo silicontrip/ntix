@@ -130,7 +130,6 @@ struct reparse_info {
     nstring print_name() const;
 };
 
-<<<<<<< HEAD
 struct fs_info {
     std::vector<BYTE> raw;
     FILE_FS_ATTRIBUTE_INFORMATION* ffai() { return reinterpret_cast<FILE_FS_ATTRIBUTE_INFORMATION*>(raw.data()); }
@@ -140,18 +139,7 @@ struct fs_info {
     nstring name() const { return nstring(ffai()->FileSystemName, ffai()->FileSystemNameLength); };
 };
 
-typedef struct file_directory_info_t {
-	nstring name;
-	// not doing file index because it's different to fileid which we use in overloaded open
-	LONGLONG ctime;
-	LONGLONG atime;
-	LONGLONG wtime;
-	LONGLONG mtime;
-	LONGLONG size;
-	LONGLONG asize;
-	ULONG attrib;
-} file_directory_info;
-=======
+
 struct file_attrs {       // everything a handle can answer cheaply
     LONGLONG ctime, atime, wtime, mtime;
     LONGLONG size, asize;
@@ -161,9 +149,6 @@ struct file_attrs {       // everything a handle can answer cheaply
 struct file_directory_info : file_attrs {   // adds name for directory-listing context
     nstring name;
 };
->>>>>>> wip/copy-preserve
-
-
 
 	class NtixFileLib {
 	private:
