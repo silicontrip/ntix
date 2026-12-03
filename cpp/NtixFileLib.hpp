@@ -88,8 +88,9 @@ const ULONG FileProcessIdsUsingFileInformation = 47;
 const ULONG FileDispositionInformationEx = 64;
 // FileLinkInformation is in winternl.h as FileLinkInformation = 11
 // FileStreamInformation is not in winternl.h
-const ULONG FileStreamInformation = 22;
+// const ULONG FileStreamInformation = 22;
 
+/*
 typedef struct _FILE_STREAM_INFORMATION {
     ULONG NextEntryOffset;
     ULONG StreamNameLength;        // bytes, not chars
@@ -97,6 +98,7 @@ typedef struct _FILE_STREAM_INFORMATION {
     LARGE_INTEGER StreamAllocationSize;
     WCHAR StreamName[1];
 } FILE_STREAM_INFORMATION;
+*/
 
 typedef struct _FILE_PROCESS_IDS_USING_FILE_INFORMATION {
 	ULONG NumberOfProcessIdsInList;

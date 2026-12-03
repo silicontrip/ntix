@@ -219,7 +219,7 @@ NTDLL_FILE_EXPORTS
 		if (s == STATUS_BUFFER_OVERFLOW) {
 		    ULONG needed = sizeof(FILE_FS_ATTRIBUTE_INFORMATION) + f.ffai()->FileSystemNameLength;
 		    f.raw.resize(needed);
-		    s = query_volume(hDevice, &isb, f.ffai(), (ULONG)f.raw.size(), FileFsAttributeInformation);
+		    s = query_volume(dev.get(), &isb, f.ffai(), (ULONG)f.raw.size(), FileFsAttributeInformation);
 		}
 		if (!NT_SUCCESS(s))
 		    throw nexception("NtixFileLib::get_fs_info query_volume",s);
