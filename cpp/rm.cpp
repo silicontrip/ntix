@@ -71,7 +71,9 @@ class NtixRm {
 				// has read only
 			}
 		}
-		vector<ULONG_PTR>c = nfl->processes_using(t.resolve());
+	    handle hSrc = nfl->open(t.resolve(),FILE_GENERIC_READ|FILE_GENERIC_WRITE|SYNCHRONIZE,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,FILE_OPEN,FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
+
+		vector<ULONG_PTR>c = nfl->processes_using(hSrc);
 		if (c.size() > 1)
 		{
 			// rename
@@ -83,7 +85,7 @@ class NtixRm {
 				npath tpath(tname);
 				try {
 					// we want to move to the sibling of the top level if this is a recurse
-					NtixFileLib::get_instance()->rename(t.resolve(),tpath.resolve(),false);
+					NtixFileLib::get_instance()->rename(hSrc,tpath.resolve(),false);
 					break;
 				} catch (nexception& e) {
 					if (e.status() != 0xC0000035)
@@ -91,8 +93,9 @@ class NtixRm {
 				}
 			}
 		} else {
-			nfl->delete_file(t.resolve(),force);
+			nfl->delete_file(hSrc,force);
 		}
+		nfl->close(hSrc);
 		if (verbose)
 			cout << t << " removed" << endl;
 
