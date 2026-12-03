@@ -165,9 +165,10 @@ class NtixCp {
 		bool unmount_; // u
 		int blocksize_; // b
 
-        static void copy_reparse(const handle& hSrc, npath d)
+        static void copy_reparse(npath s, npath d)
         {
             NtixFileLib* nfl = NtixFileLib::get_instance();
+            handle hSrc = nfl->open(s.resolve(),FILE_READ_DATA|SYNCHRONIZE,FILE_SHARE_READ,FILE_OPEN,FILE_SYNCHRONOUS_IO_NONALERT);
             reparse_info r = nfl->read_reparse(hSrc);
 
             nstring type = nfl->get_type(hSrc);
@@ -287,7 +288,7 @@ class NtixCp {
 
 				// same overwrite logic required
 				if (otype == "Device") {
-				    hDst = open(d.resolve(),SYNCHRONIZE|FILE_WRITE_DATA,FILE_SHARE_READ,FILE_OPEN,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
+				    hDst = nfl->open(d.resolve(),SYNCHRONIZE|FILE_WRITE_DATA,FILE_SHARE_READ,FILE_OPEN,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
 
                     if (unmount_)
                         nfl->dismount(hDst);
@@ -317,11 +318,11 @@ class NtixCp {
                 }
                 try {
                     if (preserve_)
-                        hDst = open(d.resolve(),SYNCHRONIZE|FILE_WRITE_DATA|FILE_WRITE_ATTRIBUTES|FILE_WRITE_EA|WRITE_DAC,FILE_SHARE_READ,FILE_OVERWRITE_IF,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
+                        hDst = nfl->open(d.resolve(),SYNCHRONIZE|FILE_WRITE_DATA|FILE_WRITE_ATTRIBUTES|FILE_WRITE_EA|WRITE_DAC,FILE_SHARE_READ,FILE_OVERWRITE_IF,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
                     else
-                        hDst = open(d.resolve(),SYNCHRONIZE|FILE_WRITE_DATA,FILE_SHARE_READ,FILE_OVERWRITE_IF,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
+                        hDst = nfl->open(d.resolve(),SYNCHRONIZE|FILE_WRITE_DATA,FILE_SHARE_READ,FILE_OVERWRITE_IF,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
                 } catch (const nexception& e) {
-                    if (e.status() == 0xc00000022) {
+                    if (e.status() == 0xC0000022) {
                         if (force_)
     				    {
         					// clear read-only so the destination can be opened for writing
@@ -329,11 +330,11 @@ class NtixCp {
         					if (fdi.attrib & FILE_ATTRIBUTE_READONLY)
         					{
         						fdi.attrib &= ~FILE_ATTRIBUTE_READONLY;
-        						nfl->set_info(d.resolve(), fdi);
+        						nfl->set_info(hDst, fdi);
         					}
         					// if another process holds the file open, rename it away so we
         					// can create a fresh file at the destination path
-        					vector<ULONG_PTR> procs = nfl->processes_using(d.resolve());
+        					vector<ULONG_PTR> procs = nfl->processes_using(hDst);
         					if (!procs.empty())
         					{
         						for (;;) {
@@ -343,7 +344,7 @@ class NtixCp {
         							nstring tname(ss.str());
         							npath tpath(tname);
         							try {
-        								nfl->rename(d.resolve(), tpath.resolve(), false);
+        								nfl->rename(hDst, tpath.resolve(), false);
         								break;
         							} catch (nexception& e) {
         								if (e.status() != 0xC0000035L)
@@ -360,15 +361,17 @@ class NtixCp {
     			}
       		    if (follow || stype == "File")
                 {
-           	        copy_data(s,d);
+           	        copy_data(hSrc,hDst,total);
                     if (preserve_) {
-        				copy_attr(s,d);
-        				copy_ea(s,d);
+        				copy_attr(hSrc,hDst);
+        				copy_ea(hSrc,hDst);
                     }
                 } else {
                     copy_reparse(s,d);
                 }
             }
+			nfl->close(hDst);
+			nfl->close(hSrc);
         }
 
 		void copy_item(npath s, npath d) const
@@ -395,13 +398,19 @@ class NtixCp {
 			} else {
 			    if (stype == "Directory" || (stype=="Reparse-Directory" && follow_all_reparse_))
 			    {
-					make_dir(d.resolve());
+					//make_dir(d.resolve());
+					handle hDst = nfl->open(s.resolve(),FILE_GENERIC_WRITE|SYNCHRONIZE,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN_IF,FILE_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
+
 					if (preserve_)
 					{
-					    copy_attr(s,d);
-						copy_ea(s,d);
-						copy_acl(s,d);
+					    handle hSrc = nfl->open(s.resolve(),FILE_GENERIC_READ|SYNCHRONIZE,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
+
+					    copy_attr(hSrc,hDst);
+						copy_ea(hSrc,hDst);
+						copy_acl(hSrc,hDst);
+						nfl->close(hSrc);
 					}
+					nfl->close(hDst);
 					if (recursive_)
 					    copy_intorecursive(s,d);
 				} else if (stype=="Reparse-Directory" || stype == "Reparse") {
@@ -573,19 +582,26 @@ int main(int argc, char *argv[]) {
 						    {
 						        npath pname = relpath.basename();
                                 npath dname = target.append_path(pname);
-                                if (!nfl->exists(dname.resolve()))
-                                {
-                                    ntixcp.make_dir(dname);
-								}
+                                handle hDst = nfl->open(dname.resolve(),FILE_GENERIC_WRITE|SYNCHRONIZE,FILE_SHARE_READ|FILE_SHARE_WRITE,FILE_OPEN_IF,FILE_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
+
+                                //if (!nfl->exists(dname.resolve()))
+                                //{
+                                //    ntixcp.make_dir(dname);
+								//}
 
                                 if (nfl->dir_exists(dname.resolve()))
                                 {
                          			if (ntixcp.preserve_)
     					            {
-    									ntixcp.copy_attr(relpath,dname);
-    									ntixcp.copy_ea(relpath,dname);
-    									ntixcp.copy_acl(relpath,dname);
+                                        handle hSrc = nfl->open(relpath.resolve(),FILE_GENERIC_READ|SYNCHRONIZE,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
+
+    									ntixcp.copy_attr(hSrc,hDst);
+    									ntixcp.copy_ea(hSrc,hDst);
+    									ntixcp.copy_acl(hSrc,hDst);
+                                        nfl->close(hSrc);
     								}
+                                    nfl->close(hDst);
+
                                     ntixcp.copy_intorecursive(relpath,dname);
                                 } else
                              			cerr << "cp: " << dname << ": Not a directory"  << endl;
