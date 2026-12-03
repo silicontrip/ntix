@@ -242,16 +242,12 @@ class NtixCp {
 
  			if (hardlink_)
  			{
-		        // hSrc = nfl->open(s.resolve(),SYNCHRONIZE|FILE_WRITE_DATA,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_OPEN_REPARSE_POINT|FILE_SYNCHRONOUS_IO_NONALERT);
-
 				make_hardlink(s, d);
 				return;
  			} else if (symboliclink_) {
-
  			    make_reparse(s,d);
                 return;
  			}
-
 
 			if (follow) {
 			    if (preserve_)
@@ -266,7 +262,6 @@ class NtixCp {
 			}
 
             LONGLONG total = 0;
-
 
 			if (s.type() == "Object")
 			{
@@ -285,7 +280,7 @@ class NtixCp {
 				}
 			}
 			if (d.type() == "Object") {
-			    nstring otype = nol->get_type(s);
+			    nstring otype = nol->get_type(d);
 
 				// same overwrite logic required
 				if (otype == "Device") {
@@ -300,7 +295,6 @@ class NtixCp {
 				}
 			} else {
 
-    			nstring stype = nfl->get_type(s.resolve());
     			if (nfl->exists(d))
     			{
     				if (nooverwrite_)
@@ -360,6 +354,11 @@ class NtixCp {
                         throw e;
                     }
     			}
+                nstring stype("File");
+                if (s.type() == "File")
+                {
+                    stype = nfl->get_type(s.resolve());
+                }
       		    if (follow || stype == "File")
                 {
            	        copy_data(hSrc,hDst,total);
