@@ -7,6 +7,7 @@
 #include <sstream>
 #include <iomanip>
 #include <cmath>
+#include <type_traits>
 
 using namespace std;
 using namespace ntix;
@@ -132,22 +133,22 @@ class NtixCp {
         }
 
         // this is only used on files
-        static void make_reparse_unused(npath s, npath d, int type)
+        static void make_reparse(npath s, npath d)
         {
             // type: 0=symlink file, 1=symlink dir, 2=junction
             NtixFileLib* nfl = NtixFileLib::get_instance();
+            reparse_info r = nfl->reparse_symlink(s.resolve().nstr(),s.nstr(),false);
+            handle hDst = nfl->open(d.resolve(),FILE_WRITE_DATA|SYNCHRONIZE,FILE_SHARE_READ,FILE_CREATE,FILE_OPEN_FOR_BACKUP_INTENT|FILE_NON_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
+            nfl->write_reparse(hDst,r);
+            nfl->close(hDst);
+        }
 
-            if (type == 2)
-                //nfl->create_junction(d.resolve(), s.resolve());
-                // nfl->create_hardlink(s.resolve(), d.resolve());
-                ;
-            else
-            {
-                nfl->create_file(d.resolve());
-                reparse_info r = nfl->reparse_symlink(s.resolve().nstr(),s.nstr(),type==1);
-            // nfl->write_reparse(d.resolve(),r);
-            }
-                //nfl->create_symlink(d.resolve(), s.resolve(), type == 1, false);
+        static void make_hardlink(npath s, npath d)
+        {
+            NtixFileLib* nfl = NtixFileLib::get_instance();
+            handle hSrc = nfl->open(d.resolve(),FILE_WRITE_DATA|SYNCHRONIZE,FILE_SHARE_READ,FILE_OPEN,FILE_OPEN_FOR_BACKUP_INTENT|FILE_NON_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
+            nfl->create_hardlink(hSrc, d.resolve());
+            nfl->close(hSrc);
         }
 
 	public:
@@ -168,16 +169,16 @@ class NtixCp {
         static void copy_reparse(npath s, npath d)
         {
             NtixFileLib* nfl = NtixFileLib::get_instance();
-            handle hSrc = nfl->open(s.resolve(),FILE_READ_DATA|SYNCHRONIZE,FILE_SHARE_READ,FILE_OPEN,FILE_SYNCHRONOUS_IO_NONALERT);
+            handle hSrc = nfl->open(s.resolve(),FILE_READ_DATA|SYNCHRONIZE,FILE_SHARE_READ,FILE_OPEN,FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
             reparse_info r = nfl->read_reparse(hSrc);
 
             nstring type = nfl->get_type(hSrc);
 
             handle hDst;
             if (type == "Reparse-Directory")
-                hDst = nfl->open(d.resolve(),FILE_WRITE_DATA|SYNCHRONIZE,FILE_SHARE_READ,FILE_CREATE,FILE_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
+                hDst = nfl->open(d.resolve(),FILE_WRITE_DATA|SYNCHRONIZE,FILE_SHARE_READ,FILE_CREATE,FILE_OPEN_FOR_BACKUP_INTENT|FILE_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
             else
-                hDst = nfl->open(d.resolve(),FILE_WRITE_DATA|SYNCHRONIZE,FILE_SHARE_READ,FILE_CREATE,FILE_NON_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
+                hDst = nfl->open(d.resolve(),FILE_WRITE_DATA|SYNCHRONIZE,FILE_SHARE_READ,FILE_CREATE,FILE_OPEN_FOR_BACKUP_INTENT|FILE_NON_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
 
             nfl->write_reparse(hDst, r);
             nfl->close(hDst);
@@ -241,13 +242,13 @@ class NtixCp {
 
  			if (hardlink_)
  			{
-		        hSrc = nfl->open(s.resolve(),SYNCHRONIZE|FILE_WRITE_DATA,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_OPEN_REPARSE_POINT|FILE_SYNCHRONOUS_IO_NONALERT);
+		        // hSrc = nfl->open(s.resolve(),SYNCHRONIZE|FILE_WRITE_DATA,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_OPEN_REPARSE_POINT|FILE_SYNCHRONOUS_IO_NONALERT);
 
-				make_hardlink(hSrc, d);
+				make_hardlink(s, d);
 				return;
  			} else if (symboliclink_) {
 
- 			    make_reparse(d, s, 0);
+ 			    make_reparse(s,d);
                 return;
  			}
 
@@ -399,11 +400,11 @@ class NtixCp {
 			    if (stype == "Directory" || (stype=="Reparse-Directory" && follow_all_reparse_))
 			    {
 					//make_dir(d.resolve());
-					handle hDst = nfl->open(s.resolve(),FILE_GENERIC_WRITE|SYNCHRONIZE,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN_IF,FILE_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
+					handle hDst = nfl->open(s.resolve(),FILE_GENERIC_WRITE|SYNCHRONIZE,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN_IF,FILE_OPEN_FOR_BACKUP_INTENT|FILE_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
 
 					if (preserve_)
 					{
-					    handle hSrc = nfl->open(s.resolve(),FILE_GENERIC_READ|SYNCHRONIZE,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
+					    handle hSrc = nfl->open(s.resolve(),FILE_GENERIC_READ|SYNCHRONIZE,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_OPEN_FOR_BACKUP_INTENT|FILE_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
 
 					    copy_attr(hSrc,hDst);
 						copy_ea(hSrc,hDst);
