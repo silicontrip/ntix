@@ -213,10 +213,15 @@ NTDLL_FILE_EXPORTS
 	fs_info NtixFileLib::get_fs_info(HANDLE hDevice) const
 	{
 	    fs_info f;
-	    f.raw.resize(sizeof(FILE_FS_ATTRIBUTE_INFORMATION) + 256 * sizeof(WCHAR));
+	    f.raw.resize(sizeof(FILE_FS_ATTRIBUTE_INFORMATION) + 64 * sizeof(WCHAR));
 		IO_STATUS_BLOCK isb;
 		NTSTATUS s = query_volume(hDevice, &isb, f.ffai(), (ULONG)f.raw.size(), FileFsAttributeInformation);
-		if (s != STATUS_BUFFER_OVERFLOW && !NT_SUCCESS(s))
+		if (s == STATUS_BUFFER_OVERFLOW) {
+		    ULONG needed = sizeof(FILE_FS_ATTRIBUTE_INFORMATION) + f.ffai()->FileSystemNameLength;
+		    f.raw.resize(needed);
+		    s = query_volume(hDevice, &isb, f.ffai(), (ULONG)f.raw.size(), FileFsAttributeInformation);
+		}
+		if (!NT_SUCCESS(s))
 		    throw nexception("NtixFileLib::get_fs_info query_volume",s);
 		return f;
 	}
