@@ -1,4 +1,5 @@
 #include "NtixFileLib.hpp"
+#include "NtixObjectLib.hpp"
 #include "narguments.hpp"
 #include "npath.hpp"
 #include "nstring.hpp"
@@ -6,9 +7,12 @@
 #include <sstream>
 #include <iomanip>
 #include <cmath>
+#include <type_traits>
 
 using namespace std;
 using namespace ntix;
+
+// #define DEBUG
 
 class NtixCp {
 
@@ -78,34 +82,14 @@ class NtixCp {
             cerr << '\r' << line << flush;
         }
 
-        void copy_data(npath s, npath d) const
+        void copy_data(const handle& hSrc, const handle& hDst, LONGLONG total) const
         {
+            NtixCoreLib* ncl = NtixCoreLib::get_instance();
             NtixFileLib* nfl = NtixFileLib::get_instance();
-            NtixCoreLib* scl = NtixCoreLib::get_instance();
 
-            // Devices need FILE_OPEN not FILE_OVERWRITE_IF
-            ULONG dstDisposition = FILE_OVERWRITE_IF;
-            try {
-                nstring dtype = nfl->get_type(d.resolve());
-                if (dtype == "Volume" || dtype == "Device")
-                    dstDisposition = FILE_OPEN;
-            } catch (...) {}
-
-            HANDLE hSrc = nfl->open(s, FILE_READ_DATA | SYNCHRONIZE, FILE_SHARE_READ, FILE_OPEN, FILE_NON_DIRECTORY_FILE | FILE_OPEN_FOR_BACKUP_INTENT | FILE_SYNCHRONOUS_IO_NONALERT | FILE_SEQUENTIAL_ONLY);
-            HANDLE hDst = nfl->open(d, FILE_WRITE_DATA | SYNCHRONIZE, 0, dstDisposition, FILE_NON_DIRECTORY_FILE | FILE_OPEN_FOR_BACKUP_INTENT | FILE_SYNCHRONOUS_IO_NONALERT | FILE_SEQUENTIAL_ONLY);
-
-            // 0 total means "size unknown" (e.g. devices): show bytes + rate, no %
-            LONGLONG total = 0;
             LONGLONG start = 0;
             if (progress_)
-            {
-                try {
-                    total = nfl->get_info(s.resolve()).size;
-                } catch (...) {
-                    total = 0;
-                }
-                start = scl->system_time();
-            }
+                start = ncl->system_time();
 
             // 4096-byte aligned buffer required for direct device I/O
             auto buf_del = [](void* p) { _aligned_free(p); };
@@ -127,7 +111,7 @@ class NtixCp {
 
                     if (progress_)
                     {
-                        LONGLONG now = scl->system_time();
+                        LONGLONG now = ncl->system_time();
                         if (now - last_print >= 1000000) // 100ms
                         {
                             print_progress(done, total, start, now);
@@ -137,80 +121,34 @@ class NtixCp {
                 }
             } catch (...) {
                 if (progress_)
-                    cerr << '\n';
-                nfl->close(hSrc);
-                nfl->close(hDst);
+                    cerr << endl;
                 throw;
             }
 
             if (progress_)
             {
-                print_progress(done, total, start, scl->system_time());
-                cerr << '\n';
+                print_progress(done, total, start, ncl->system_time());
+                cerr << endl;
             }
+        }
 
-            nfl->close(hSrc);
+        // this is only used on files
+        static void make_reparse(npath s, npath d)
+        {
+            // type: 0=symlink file, 1=symlink dir, 2=junction
+            NtixFileLib* nfl = NtixFileLib::get_instance();
+            reparse_info r = nfl->reparse_symlink(s.resolve().nstr(),s.nstr(),false);
+            handle hDst = nfl->open(d.resolve(),FILE_WRITE_DATA|SYNCHRONIZE,FILE_SHARE_READ,FILE_CREATE,FILE_OPEN_FOR_BACKUP_INTENT|FILE_NON_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
+            nfl->write_reparse(hDst,r);
             nfl->close(hDst);
         }
 
-        static void copy_attr(npath s, npath d)
+        static void make_hardlink(npath s, npath d)
         {
             NtixFileLib* nfl = NtixFileLib::get_instance();
-            file_directory_info fdi = nfl->get_info(s.resolve());
-            fdi.name = d.nstr();
-            nfl->set_info(d.resolve(), fdi);
-        }
-
-        static void copy_ea(npath s, npath d)
-        {
-            NtixFileLib* nfl = NtixFileLib::get_instance();
-            vector<BYTE> ea = nfl->read_ea(s.resolve());
-            if (!ea.empty())
-                nfl->write_ea(d.resolve(), ea);
-        }
-
-        static void copy_acl(npath s, npath d)
-        {
-
-        }
-
-        static void copy_ads(npath s, npath d)
-        {
-
-        }
-
-        static void make_dir(npath d)
-        {
-            NtixFileLib::get_instance()->create_directory(d.resolve());
-        }
-
-        static void copy_reparse(npath s, npath d)
-        {
-            NtixFileLib* nfl = NtixFileLib::get_instance();
-            vector<BYTE> data;
-            reparse_info r = nfl->read_reparse(s.resolve());
-		nstring stype = nfl->get_type(s.resolve());
-		if (stype == "Reparse-Directory")
-			nfl->create_directory(d.resolve());
-		else
-			nfl->create_file(d.resolve());
-            nfl->write_reparse(d,r);
-        }
-
-        static void make_reparse(npath s, npath d, int type)
-        {
-            // type: 0=symlink file, 1=symlink dir, 2=junction
-		NtixFileLib* nfl = NtixFileLib::get_instance();
-		reparse_info r;
-
-		if (type == 2)
-			r = nfl->reparse_junction(s,s);
-		else
-			r= nfl->reparse_symlink(s.resolve().nstr(), s.nstr(), type == 1);
-
-		HANDLE hDest = nfl->open(d.resolve(),SYNCHRONIZE|FILE_WRITE_DATA,FILE_SHARE_READ,FILE_CREATE,FILE_NON_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
-		nfl->close(hDest);
-		nfl->write_reparse(d,r);
+            handle hSrc = nfl->open(d.resolve(),FILE_WRITE_DATA|SYNCHRONIZE,FILE_SHARE_READ,FILE_OPEN,FILE_OPEN_FOR_BACKUP_INTENT|FILE_NON_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
+            nfl->create_hardlink(hSrc, d.resolve());
+            nfl->close(hSrc);
         }
 
 	public:
@@ -225,97 +163,290 @@ class NtixCp {
 		bool preserve_; // p attr, ACL, EA, ADS
 		bool symboliclink_; // s
 		bool progress_; // P
-
+		bool unmount_; // u
 		int blocksize_; // b
+
+        static void copy_reparse(npath s, npath d)
+        {
+            NtixFileLib* nfl = NtixFileLib::get_instance();
+            handle hSrc = nfl->open(s.resolve(),FILE_READ_DATA|SYNCHRONIZE,FILE_SHARE_READ,FILE_OPEN,FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
+            reparse_info r = nfl->read_reparse(hSrc);
+
+            nstring type = nfl->get_type(hSrc);
+
+            handle hDst;
+            if (type == "Reparse-Directory")
+                hDst = nfl->open(d.resolve(),FILE_WRITE_DATA|SYNCHRONIZE,FILE_SHARE_READ,FILE_CREATE,FILE_OPEN_FOR_BACKUP_INTENT|FILE_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
+            else
+                hDst = nfl->open(d.resolve(),FILE_WRITE_DATA|SYNCHRONIZE,FILE_SHARE_READ,FILE_CREATE,FILE_OPEN_FOR_BACKUP_INTENT|FILE_NON_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
+
+            nfl->write_reparse(hDst, r);
+            nfl->close(hDst);
+        }
+
+        static void make_dir(npath d)
+        {
+            NtixFileLib::get_instance()->create_directory(d.resolve());
+        }
+
+        static void copy_attr(const handle& hSrc, const handle& hDst)
+        {
+
+            #ifdef DEBUG
+		    cerr << "NtixCp::copy_attr(" << s << ", " << d << ")" << endl;
+			#endif
+
+            NtixFileLib* nfl = NtixFileLib::get_instance();
+            file_attrs fdi = nfl->get_info(hSrc);
+            nfl->set_info(hDst, fdi);
+        }
+
+        static void copy_ea(const handle& hSrc, const handle& hDst)
+        {
+            NtixFileLib* nfl = NtixFileLib::get_instance();
+            vector<BYTE> ea = nfl->read_ea(hSrc);
+            if (!ea.empty())
+                nfl->write_ea(hDst, ea);
+        }
+
+        static void copy_acl(const handle& hSrc, const handle& hDst)
+        {
+            // read source acl
+            // remove inherited
+            // read dest acl
+            // smart merge A/D match, SID match, Flags match
+            // write acl
+        }
+
+        static void copy_ads(const handle& hSrc, const handle& hDst)
+        {
+            // list ADS
+            //  for (ads name)
+            //    copy_data
+        }
 
 		// data copier source file to destination file
 		// for directory targets filename must be appended
 		void copy_entry(npath s, npath d, bool follow) const
 		{
+
+		    #ifdef DEBUG
+		    cerr << "NtixCp::copy_entry(" << s << ", " << d << ", " << follow << ")" << endl;
+			#endif
+
 		    NtixFileLib* nfl = NtixFileLib::get_instance();
-			if (nfl->exists(d))
-			{
-				if (nooverwrite_)
-					return;
+			NtixObjectLib* nol = NtixObjectLib::get_instance();
 
-			    if (interactive_)
-				{
-					stringstream ss;
-					ss << "overwrite " << d << "?";
-					if (!NtixCoreLib::get_instance()->prompt_yes(ss.str()))
-					{
-					    cerr << "not overwritten" << endl;
-						return;
-					}
-				}
+			handle hSrc;
+			handle hDst;
 
-				if (force_)
-				{
-					// clear read-only so the destination can be opened for writing
-					file_directory_info fdi = nfl->get_info(d.resolve());
-					if (fdi.attrib & FILE_ATTRIBUTE_READONLY)
-					{
-						fdi.attrib &= ~FILE_ATTRIBUTE_READONLY;
-						nfl->set_info(d.resolve(), fdi);
-					}
-					// if another process holds the file open, rename it away so we
-					// can create a fresh file at the destination path
-					vector<ULONG_PTR> procs = nfl->processes_using(d.resolve());
-					if (!procs.empty())
-					{
-						for (;;) {
-							string post = NtixCoreLib::get_instance()->unique_string();
-							stringstream ss;
-							ss << d.nstr() << "." << post;
-							nstring tname(ss.str());
-							npath tpath(tname);
-							try {
-								nfl->rename(d.resolve(), tpath.resolve(), false);
-								break;
-							} catch (nexception& e) {
-								if (e.status() != 0xC0000035L)
-									throw;
-							}
-						}
-					}
-				}
-			}
-			if (hardlink_)
-			{
-				NtixFileLib::get_instance()->create_hardlink(s.resolve(), d.resolve());
-			} else if (symboliclink_) {
-				bool isdir = NtixFileLib::get_instance()->dir_exists(s.resolve());
-				reparse_info r = nfl->reparse_symlink(s.resolve().nstr(),s.nstr(),isdir);
-				HANDLE hDest = nfl->open(d.resolve(),FILE_WRITE_DATA|SYNCHRONIZE,FILE_SHARE_READ,FILE_CREATE,FILE_NON_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
-				nfl->close(hDest);
-				nfl->write_reparse(d.resolve(),r);
+ 			if (hardlink_)
+ 			{
+				make_hardlink(s, d);
+				return;
+ 			} else if (symboliclink_) {
+ 			    make_reparse(s,d);
+                return;
+ 			}
+
+			if (follow) {
+			    if (preserve_)
+			        hSrc = nfl->open(s.resolve(),SYNCHRONIZE|FILE_READ_DATA|FILE_READ_ATTRIBUTES|READ_CONTROL|FILE_READ_EA,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
+			    else
+			        hSrc = nfl->open(s.resolve(),SYNCHRONIZE|FILE_READ_DATA,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
 			} else {
-				if (follow)
-				{
-					copy_data(s,d);
-					if (preserve_) {
-						copy_attr(s,d);
-						copy_ea(s,d);
-					}
+			    if (preserve_)
+			        hSrc = nfl->open(s.resolve(),SYNCHRONIZE|FILE_READ_DATA|FILE_READ_ATTRIBUTES|READ_CONTROL|FILE_READ_EA,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_OPEN_REPARSE_POINT|FILE_SYNCHRONOUS_IO_NONALERT);
+			    else
+			        hSrc = nfl->open(s.resolve(),SYNCHRONIZE|FILE_READ_DATA,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_OPEN_REPARSE_POINT|FILE_SYNCHRONOUS_IO_NONALERT);
+			}
+
+            LONGLONG total = 0;
+
+			if (s.type() == "Object")
+			{
+			    nstring otype = nol->get_type(s);
+
+				// same overwrite logic required
+				if (otype == "Device") {
+                    if (progress_)
+                            total = nfl->disk_size(hSrc);
+
+                    if (unmount_)
+                        nfl->dismount(hSrc);
 				} else {
-					copy_reparse(s,d);
+				    cerr << "cp: " << s << ": unsupported object" << endl;
+					return;
 				}
 			}
-		}
+			if (d.type() == "Object") {
+			    nstring otype = nol->get_type(d);
 
-		void copy_recursive(npath s, npath d) const
+				// same overwrite logic required
+				if (otype == "Device") {
+				    hDst = nfl->open(d.resolve(),SYNCHRONIZE|FILE_WRITE_DATA,FILE_SHARE_READ,FILE_OPEN,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
+
+                    if (unmount_)
+                        nfl->dismount(hDst);
+
+				} else {
+				    cerr << "cp: " << s << ": unsupported object" << endl;
+					return;
+				}
+			} else {
+
+    			if (nfl->exists(d))
+    			{
+    				if (nooverwrite_)
+    					return;
+
+    			    if (interactive_)
+    				{
+    					stringstream ss;
+    					ss << "overwrite " << d << "?";
+    					if (!NtixCoreLib::get_instance()->prompt_yes(ss.str()))
+    					{
+    					    cerr << "not overwritten" << endl;
+    						return;
+    					}
+    				}
+                }
+                try {
+                    if (preserve_)
+                        hDst = nfl->open(d.resolve(),SYNCHRONIZE|FILE_WRITE_DATA|FILE_WRITE_ATTRIBUTES|FILE_WRITE_EA|WRITE_DAC,FILE_SHARE_READ,FILE_OVERWRITE_IF,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
+                    else
+                        hDst = nfl->open(d.resolve(),SYNCHRONIZE|FILE_WRITE_DATA,FILE_SHARE_READ,FILE_OVERWRITE_IF,FILE_NON_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
+                } catch (const nexception& e) {
+                    if (e.status() == 0xC0000022) {
+                        if (force_)
+    				    {
+        					// clear read-only so the destination can be opened for writing
+        					file_directory_info fdi = nfl->get_info(d.resolve());
+        					if (fdi.attrib & FILE_ATTRIBUTE_READONLY)
+        					{
+        						fdi.attrib &= ~FILE_ATTRIBUTE_READONLY;
+        						nfl->set_info(hDst, fdi);
+        					}
+        					// if another process holds the file open, rename it away so we
+        					// can create a fresh file at the destination path
+        					vector<ULONG_PTR> procs = nfl->processes_using(hDst);
+        					if (!procs.empty())
+        					{
+        						for (;;) {
+        							string post = NtixCoreLib::get_instance()->unique_string();
+        							stringstream ss;
+        							ss << d.nstr() << "." << post;
+        							nstring tname(ss.str());
+        							npath tpath(tname);
+        							try {
+        								nfl->rename(hDst, tpath.resolve(), false);
+        								break;
+        							} catch (nexception& e) {
+        								if (e.status() != 0xC0000035L)
+        									throw;
+        							}
+        						}
+        					}
+        				} else {
+                            throw e;
+                        }
+                    } else {
+                        throw e;
+                    }
+    			}
+                nstring stype("File");
+                if (s.type() == "File")
+                {
+                    stype = nfl->get_type(s.resolve());
+                }
+      		    if (follow || stype == "File")
+                {
+           	        copy_data(hSrc,hDst,total);
+                    if (preserve_) {
+        				copy_attr(hSrc,hDst);
+        				copy_ea(hSrc,hDst);
+                    }
+                } else {
+                    copy_reparse(s,d);
+                }
+            }
+			nfl->close(hDst);
+			nfl->close(hSrc);
+        }
+
+		void copy_item(npath s, npath d) const
 		{
 
+		    #ifdef DEBUG
+		    cerr << "NtixCp::copy_item(" << d << ", " << d << ")" << endl;
+			#endif
+
+		    NtixFileLib* nfl = NtixFileLib::get_instance();
+
+		    nstring stype = nfl->get_type(s.resolve());
+			bool dexists = nfl->exists(d.resolve());
+			if (dexists) {
+                nstring dtype = nfl->get_type(d.resolve());
+                // more logic required
+                if (dtype == "File" || dtype == "Reparse")
+                {
+				    copy_entry(s,d,follow_all_reparse_);
+					if (verbose_)
+		                cout << s << " -> " << d << endl;
+                } else
+                    cerr << "cp: " << d << ": Is a directory" << endl;
+			} else {
+			    if (stype == "Directory" || (stype=="Reparse-Directory" && follow_all_reparse_))
+			    {
+					//make_dir(d.resolve());
+					handle hDst = nfl->open(s.resolve(),FILE_GENERIC_WRITE|SYNCHRONIZE,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN_IF,FILE_OPEN_FOR_BACKUP_INTENT|FILE_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
+
+					if (preserve_)
+					{
+					    handle hSrc = nfl->open(s.resolve(),FILE_GENERIC_READ|SYNCHRONIZE,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_OPEN_FOR_BACKUP_INTENT|FILE_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
+
+					    copy_attr(hSrc,hDst);
+						copy_ea(hSrc,hDst);
+						copy_acl(hSrc,hDst);
+						nfl->close(hSrc);
+					}
+					nfl->close(hDst);
+					if (recursive_)
+					    copy_intorecursive(s,d);
+				} else if (stype=="Reparse-Directory" || stype == "Reparse") {
+				    copy_reparse(s,d);
+					if (verbose_)
+	                    cout << s << " -> " << d << endl;
+				} else {
+				    copy_entry(s,d,follow_all_reparse_);
+					if (verbose_)
+		                cout << s << " -> " << d << endl;
+				}
+			}
 		}
 
 		void copy_intorecursive(npath s, npath d) const
 		{
 
+		    #ifdef DEBUG
+		    cerr << "NtixCp::copy_intorecursive(" << s << ", " << d << ")" << endl;
+			#endif
+
+		    NtixFileLib* nfl = NtixFileLib::get_instance();
+		    vector<file_directory_info> dir = nfl->read_directory(s.resolve());
+			for (file_directory_info& fd : dir)
+			{
+			    if (fd.name != "." && fd.name != "..")
+				{
+			        npath fname(fd.name);
+					npath source = s.append_path(fname);
+					npath dest = d.append_path(fname);
+			        copy_item(source,dest);
+				}
+			}
 		}
 
 };
-
-
 
 void print_usage()
 {
@@ -323,8 +454,13 @@ void print_usage()
     cerr << "cp [options] <src path> [<src path] <dst path>" << endl;
     cerr << "Options:" << endl;
     cerr << " -b <number>       Use blocksize. Required for copying devices" << endl;
+    cerr << " -H                Follow reparse points specified on command line" << endl;
+    cerr << " -i                Prompt before overwriting destination files" << endl;
+    cerr << " -L                Follow reparse points when traversing filesystem" << endl;
+    cerr << " -n                Do not overwrite destination files" << endl;
     cerr << " -P                Show progress" << endl;
     cerr << " -r|-R             Recursive. Destination must be a directory" << endl;
+    cerr << " -u                Unmount device before reading or writing" << endl; // Because you can't unmount as a separate discrete action, NT will mount it again
     cerr << " -v                Show each copied item" << endl;
 }
 
@@ -341,7 +477,7 @@ int main(int argc, char *argv[]) {
     ag.add_req("n","nooverwrite",0);
     ag.add_req("i","interactive",0);
     ag.add_req("H","follow",0);
-
+    ag.add_req("u","unmount",0);
 
    	if (!ag.parse())
 	{
@@ -373,6 +509,8 @@ int main(int argc, char *argv[]) {
     ntixcp.nooverwrite_ = ag.has_option("n");
     ntixcp.interactive_ = ag.has_option("i");
     ntixcp.follow_reparse_ = ag.has_option("H");
+    ntixcp.follow_all_reparse_ = ag.has_option("L");
+    ntixcp.unmount_ = ag.has_option("u");
 
     vector<nstring> entries;
 
@@ -394,9 +532,10 @@ int main(int argc, char *argv[]) {
     }
 
     NtixFileLib* nfl = NtixFileLib::get_instance();
+    NtixObjectLib* nol = NtixObjectLib::get_instance();
 
-    bool target_exists = nfl->exists(target);
-    bool target_is_dir = nfl->dir_exists(target);
+    bool target_exists = nfl->exists(target.resolve());
+    bool target_is_dir = nfl->dir_exists(target.resolve());
 
     if (entries.size() > 1 && (!target_is_dir && target_exists))
     {
@@ -408,16 +547,56 @@ int main(int argc, char *argv[]) {
 	{
 		try {
 			npath relpath = npath(ent);
-			if (nfl->exists(relpath.resolve()))
+			if (relpath.type() == "Object")
+			{
+			    // some Devices.
+				nstring otype = nol->get_type(relpath); // object paths are always absolute
+				if (otype=="Device")
+				{
+				    npath dtarget = target;
+
+				    if (target_exists && target_is_dir)
+					    dtarget = target.append_path(relpath);
+
+					ntixcp.copy_entry(relpath,dtarget,ntixcp.follow_reparse_);
+					if(ntixcp.verbose_)
+					    cout << relpath << " -> " << dtarget << endl;
+				}
+				// Maybe add other types that NT expose like byte streams.
+				// Sections?
+			}
+			else if (nfl->exists(relpath.resolve()))
 			{
 				nstring type = nfl->get_type(relpath.resolve());
-				if (type=="Directory")
+				if (type=="Directory" || (type=="Reparse-Directory" && ntixcp.follow_reparse_))
 				{
 				    if (target_exists)
 				    {
-  						if (ntixcp.recursive_) {
-                            if (target_is_dir)
-                                ntixcp.copy_recursive(relpath,target);
+						if (ntixcp.recursive_) {
+						    if (target_is_dir)
+						    {
+						        npath pname = relpath.basename();
+                                npath dname = target.append_path(pname);
+                                handle hDst = nfl->open(dname.resolve(),FILE_GENERIC_WRITE|SYNCHRONIZE,FILE_SHARE_READ|FILE_SHARE_WRITE,FILE_OPEN_IF,FILE_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
+
+                                if (nfl->dir_exists(dname.resolve()))
+                                {
+                         			if (ntixcp.preserve_)
+    					            {
+                                        handle hSrc = nfl->open(relpath.resolve(),FILE_GENERIC_READ|SYNCHRONIZE,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_DIRECTORY_FILE|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
+
+    									ntixcp.copy_attr(hSrc,hDst);
+    									ntixcp.copy_ea(hSrc,hDst);
+    									ntixcp.copy_acl(hSrc,hDst);
+                                        nfl->close(hSrc);
+    								}
+                                    nfl->close(hDst);
+
+                                    ntixcp.copy_intorecursive(relpath,dname);
+                                } else
+                             			cerr << "cp: " << dname << ": Not a directory"  << endl;
+
+							}
                             else
                      			cerr << "cp: " << target << ": Not a directory"  << endl;
                         } else {
@@ -425,10 +604,31 @@ int main(int argc, char *argv[]) {
                         }
                     } else {
    					    if (ntixcp.recursive_)
+                        {
+                            ntixcp.make_dir(target);
  							ntixcp.copy_intorecursive(relpath,target);
+                        }
 				        else
  							cerr << "cp: " << relpath << ": is a directory (not copied)" << endl;
    					}
+				} else if (type=="Reparse-Directory" || type=="Reparse") {
+                    if (target_exists)
+                    {
+                        if (target_is_dir)
+                        {
+                            // copies the reparse into the directory
+                            npath dtarget = target.append_path(relpath);
+                            ntixcp.copy_reparse(relpath,dtarget);
+           					if(ntixcp.verbose_)
+                                cout << relpath << " -> " << dtarget << endl;
+                        }
+                        else
+                 			cerr << "cp: " << target << ": Not a directory"  << endl;
+                    } else {
+                        ntixcp.copy_reparse(relpath,target);
+       					if(ntixcp.verbose_)
+                            cout << relpath << " -> " << target << endl;
+                    }
 				}
 				else
 				{

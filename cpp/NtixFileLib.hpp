@@ -130,6 +130,7 @@ struct reparse_info {
     nstring print_name() const;
 };
 
+<<<<<<< HEAD
 struct fs_info {
     std::vector<BYTE> raw;
     FILE_FS_ATTRIBUTE_INFORMATION* ffai() { return reinterpret_cast<FILE_FS_ATTRIBUTE_INFORMATION*>(raw.data()); }
@@ -150,6 +151,17 @@ typedef struct file_directory_info_t {
 	LONGLONG asize;
 	ULONG attrib;
 } file_directory_info;
+=======
+struct file_attrs {       // everything a handle can answer cheaply
+    LONGLONG ctime, atime, wtime, mtime;
+    LONGLONG size, asize;
+    ULONG attrib;
+};
+
+struct file_directory_info : file_attrs {   // adds name for directory-listing context
+    nstring name;
+};
+>>>>>>> wip/copy-preserve
 
 
 
@@ -253,56 +265,56 @@ NTDLL_FILE_EXPORTS
 // FILE_SYNCHRONOUS_IO_NONALERT synchronous I/O (needs SYNCHRONIZE in DesiredAccess)
 // FILE_SEQUENTIAL_ONLY        hint: sequential access pattern
 
-		const HANDLE open(npath p, ACCESS_MASK access, ULONG share, ULONG disposition, ULONG options, ULONG oa_flags = 0) const;
-		const HANDLE open(ULONGLONG fileId, ACCESS_MASK access, ULONG share, ULONG disposition, ULONG options, ULONG oa_flags = 0) const;
+		handle open(npath p, ACCESS_MASK access, ULONG share, ULONG disposition, ULONG options, ULONG oa_flags = 0) const;
+		handle open(ULONGLONG fileId, ACCESS_MASK access, ULONG share, ULONG disposition, ULONG options, ULONG oa_flags = 0) const;
 
 		std::vector<file_directory_info> read_directory(npath p) const;
-		file_directory_info get_info(npath p) const;
 
-		void close(HANDLE h) const;
+		void close(const handle& h) const;
 		bool exists(npath p) const;
 		bool dir_exists(npath p) const;
 		bool is_fs(npath p) const;
 		fs_info get_fs_info(HANDLE hDevice) const;
 
-
-		UINT64 disk_size(HANDLE hDevice) const;
+		UINT64 disk_size(const handle& hDevice) const;
 		std::vector<nstring> mounts() const;
-		void dismount(npath dev) const;
-		void rename(npath sp, npath dp, BOOLEAN replace);
+		void dismount(const handle& hDevice) const;
+		void rename(const handle& sp, npath dp, BOOLEAN replace);
 		// PIDs of other processes holding a handle open on p (not a handle count -- see .cpp)
-		std::vector<ULONG_PTR> processes_using(npath p) const;
+		std::vector<ULONG_PTR> processes_using(const handle& hFile) const;
 		const nstring get_type(npath p) const;
-		void set_info(npath p, file_directory_info f) const;
-		void delete_file(npath p, bool ignore_readonly = false) const;
+		const nstring get_type(const handle& hFile) const;
 
+		file_directory_info get_info(npath p) const;
+		file_attrs get_info(const handle& hFile) const;
+		void set_info(const handle& hFile, file_attrs f) const;
 
-		ULONG read_data(HANDLE h, void* buf, ULONG len) const;
-		void write_data(HANDLE h, const void* buf, ULONG len) const;
+		LONGLONG get_size(const handle& hFile) const;
+		void delete_file(const handle& p, bool ignore_readonly = false) const;
+
+		ULONG read_data(const handle& h, void* buf, ULONG len) const;
+		void write_data(const handle& h, const void* buf, ULONG len) const;
 
 		// Read all EAs as a raw FILE_FULL_EA_INFORMATION chain; returns empty if none.
-		std::vector<BYTE> read_ea(npath p) const;
-		void write_ea(npath p, const std::vector<BYTE>& ea) const;
-
+		std::vector<BYTE> read_ea(const handle& h) const;
+		void write_ea(const handle& h, const std::vector<BYTE>& ea) const;
 		// Parse a raw EA buffer into name→value pairs.
 		static std::unordered_map<nstring, std::vector<BYTE>>
 		    parse_ea(const std::vector<BYTE>& raw);
 
-		//void read_reparse_raw(npath p, ULONG& tag, USHORT& dataLen, std::vector<BYTE>& data) const;
-		// 		void write_reparse(npath p, ULONG ReparseTag, USHORT ReparseDataLength, unsigned char* ReparseData) const;
-		void write_reparse(npath p, reparse_info r) const;
-		reparse_info read_reparse(npath p) const;
+		void write_reparse(const handle& hDir, reparse_info r) const;
+		reparse_info read_reparse(const handle& h) const;
+
 		reparse_info reparse_symlink(nstring target, nstring display, bool relative) const;
 		reparse_info reparse_junction(npath dest, npath target) const;
 
 		void create_file(npath p) const;
 		void create_directory(npath p) const;
-		void create_hardlink(npath src, npath dest);
+		void create_hardlink(const handle& hFile, npath dest);
 		//void create_symlink(npath dest, npath target, bool directory, bool relative) const;
 		//void create_junction(npath dest, npath target) const;
 
-
-
 	};
+
 }
 #endif

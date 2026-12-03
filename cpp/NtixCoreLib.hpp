@@ -4,16 +4,19 @@
 #include <string>
 
 #include "NtixLoader.hpp"
+#include "handle.hpp"
 #include "nexception.hpp"
 #include "nstring.hpp"
 
 #define NTDLL_CORE_EXPORTS \
+	X(NtClose, NTSTATUS, (HANDLE)) \
+	X(NtQuerySystemTime, NTSTATUS, (PLARGE_INTEGER)) \
+	X(NtShutdownSystem, NTSTATUS, (ULONG)) \
 	X(RtlAdjustPrivilege,NTSTATUS,(ULONG, BOOLEAN, BOOLEAN, PBOOLEAN)) \
 	X(RtlMultiByteToUnicodeN, NTSTATUS, (WCHAR*, ULONG, PULONG, const char*, ULONG)) \
 	X(RtlUnicodeToMultiByteN, NTSTATUS, (char*, ULONG, PULONG, const WCHAR*, ULONG)) \
-	X(RtlGetFullPathName_U, NTSTATUS, (PCWSTR, ULONG, PWSTR, PWSTR*)) \
-	X(NtQuerySystemTime, NTSTATUS, (PLARGE_INTEGER)) \
-	X(NtShutdownSystem, NTSTATUS, (ULONG))
+	X(RtlGetFullPathName_U, NTSTATUS, (PCWSTR, ULONG, PWSTR, PWSTR*))
+
 
 #define X(name, ret, args) typedef ret (NTAPI *_##name##_t) args;
 NTDLL_CORE_EXPORTS

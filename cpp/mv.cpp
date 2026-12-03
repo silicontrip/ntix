@@ -25,9 +25,14 @@ class NtixMv {
 	{
 		npath dest = t.append_path(s.basename());
 
-		NtixFileLib::get_instance()->rename(s.resolve(),dest.resolve(),false);
+		NtixFileLib* nfl = NtixFileLib::get_instance();
+		handle hDst = nfl->open(s.resolve(),FILE_GENERIC_WRITE|SYNCHRONIZE,FILE_SHARE_READ|FILE_SHARE_DELETE,FILE_OPEN,FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
+		nfl->rename(hDst,dest.resolve(),false);
+
 		if (verbose)
 			cout << s << " -> " << dest << endl;
+
+		nfl->close(hDst);
 	}
 
 	void rename_overwrite(npath s, npath t)
@@ -51,7 +56,10 @@ class NtixMv {
 			throw nexception("no overwrite",0xC0000035); // STATUS_OBJECT_NAME_COLLISION
 
 		// check delete status on target
-		vector<ULONG_PTR>c = nfl->processes_using(t.resolve());
+		handle hDst = nfl->open(t.resolve(),FILE_GENERIC_READ|FILE_GENERIC_WRITE|SYNCHRONIZE,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,FILE_OPEN,FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
+		handle hSrc = nfl->open(s.resolve(),FILE_GENERIC_READ|FILE_GENERIC_WRITE|SYNCHRONIZE,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,FILE_OPEN,FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
+
+		vector<ULONG_PTR>c = nfl->processes_using(hDst);
 		if (c.size() > 1)
 		{
 			// another process is holding this destination
@@ -65,7 +73,7 @@ class NtixMv {
 				nstring tname(ss.str());
 				npath tpath(tname);
 				try {
-					NtixFileLib::get_instance()->rename(t.resolve(),tpath.resolve(),false);  // should I verbose report on this?
+					NtixFileLib::get_instance()->rename(hDst,tpath.resolve(),false);  // should I verbose report on this?
 					break;
 				} catch (nexception& e) {
 					if (e.status() != 0xC0000035)
@@ -73,10 +81,12 @@ class NtixMv {
 				}
 			}
 			// rename source to destination
-			NtixFileLib::get_instance()->rename(s.resolve(),t.resolve(),false);
+			NtixFileLib::get_instance()->rename(hSrc,t.resolve(),false);
 		} else {
-			NtixFileLib::get_instance()->rename(s.resolve(),t.resolve(),true);
+			NtixFileLib::get_instance()->rename(hSrc,t.resolve(),true);
 		}
+		nfl->close(hSrc);
+		nfl->close(hDst);
 		if (verbose)
 			cout << s << " -> " << t << endl;
 	}
@@ -95,7 +105,9 @@ class NtixMv {
 			else
 				rename_overwrite(s,t);
 		} else {
-			NtixFileLib::get_instance()->rename(s.resolve(),t.resolve(),false);
+		    handle hSrc = nfl->open(s.resolve(),FILE_GENERIC_READ|FILE_GENERIC_WRITE|SYNCHRONIZE,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,FILE_OPEN,FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
+			NtixFileLib::get_instance()->rename(hSrc,t.resolve(),false);
+			nfl->close(hSrc);
 			if (verbose)
 				cout << s << " -> " << t << endl;
 		}
