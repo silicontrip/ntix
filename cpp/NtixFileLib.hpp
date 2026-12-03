@@ -87,6 +87,16 @@ const ULONG FileProcessIdsUsingFileInformation = 47;
 // FILE_DISPOSITION_INFO_EX and its flags come from winbase.h; only the class is missing
 const ULONG FileDispositionInformationEx = 64;
 // FileLinkInformation is in winternl.h as FileLinkInformation = 11
+// FileStreamInformation is not in winternl.h
+const ULONG FileStreamInformation = 22;
+
+typedef struct _FILE_STREAM_INFORMATION {
+    ULONG NextEntryOffset;
+    ULONG StreamNameLength;        // bytes, not chars
+    LARGE_INTEGER StreamSize;
+    LARGE_INTEGER StreamAllocationSize;
+    WCHAR StreamName[1];
+} FILE_STREAM_INFORMATION;
 
 typedef struct _FILE_PROCESS_IDS_USING_FILE_INFORMATION {
 	ULONG NumberOfProcessIdsInList;
@@ -139,6 +149,19 @@ struct fs_info {
     nstring name() const { return nstring(ffai()->FileSystemName, ffai()->FileSystemNameLength); };
 };
 
+
+struct ads_entry {
+    nstring name;     // full stream token e.g. :foo:$DATA
+    LONGLONG size;
+    LONGLONG asize;
+};
+
+struct ads_info {
+    std::vector<BYTE> raw;
+    FILE_STREAM_INFORMATION*       fsi()       { return reinterpret_cast<FILE_STREAM_INFORMATION*>(raw.data()); }
+    const FILE_STREAM_INFORMATION* fsi() const { return reinterpret_cast<const FILE_STREAM_INFORMATION*>(raw.data()); }
+    std::vector<ads_entry> entries() const;
+};
 
 struct file_attrs {       // everything a handle can answer cheaply
     LONGLONG ctime, atime, wtime, mtime;
@@ -259,7 +282,7 @@ NTDLL_FILE_EXPORTS
 		bool exists(npath p) const;
 		bool dir_exists(npath p) const;
 		bool is_fs(npath p) const;
-		fs_info get_fs_info(HANDLE hDevice) const;
+		fs_info get_fs_info(const handle& dev) const;
 
 		UINT64 disk_size(const handle& hDevice) const;
 		std::vector<nstring> mounts() const;
@@ -284,14 +307,15 @@ NTDLL_FILE_EXPORTS
 		std::vector<BYTE> read_ea(const handle& h) const;
 		void write_ea(const handle& h, const std::vector<BYTE>& ea) const;
 		// Parse a raw EA buffer into name→value pairs.
-		static std::unordered_map<nstring, std::vector<BYTE>>
-		    parse_ea(const std::vector<BYTE>& raw);
+		static std::unordered_map<nstring, std::vector<BYTE>> parse_ea(const std::vector<BYTE>& raw);
 
 		void write_reparse(const handle& hDir, reparse_info r) const;
 		reparse_info read_reparse(const handle& h) const;
 
 		reparse_info reparse_symlink(nstring target, nstring display, bool relative) const;
 		reparse_info reparse_junction(npath dest, npath target) const;
+
+		ads_info list_ads(const handle& hFile) const;
 
 		void create_file(npath p) const;
 		void create_directory(npath p) const;

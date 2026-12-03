@@ -210,12 +210,12 @@ NTDLL_FILE_EXPORTS
 		return true;
 	}
 
-	fs_info NtixFileLib::get_fs_info(HANDLE hDevice) const
+	fs_info NtixFileLib::get_fs_info(const handle& dev) const
 	{
 	    fs_info f;
 	    f.raw.resize(sizeof(FILE_FS_ATTRIBUTE_INFORMATION) + 64 * sizeof(WCHAR));
 		IO_STATUS_BLOCK isb;
-		NTSTATUS s = query_volume(hDevice, &isb, f.ffai(), (ULONG)f.raw.size(), FileFsAttributeInformation);
+		NTSTATUS s = query_volume(dev.get(), &isb, f.ffai(), (ULONG)f.raw.size(), FileFsAttributeInformation);
 		if (s == STATUS_BUFFER_OVERFLOW) {
 		    ULONG needed = sizeof(FILE_FS_ATTRIBUTE_INFORMATION) + f.ffai()->FileSystemNameLength;
 		    f.raw.resize(needed);
@@ -781,5 +781,47 @@ NTDLL_FILE_EXPORTS
 		throw nexception("reparse_info::print_name", 0xC0000278L); // STATUS_IO_REPARSE_TAG_MISMATCH
 	}
 
+	std::vector<ads_entry> ads_info::entries() const
+	{
+		std::vector<ads_entry> result;
+		if (raw.empty()) return result;
+
+		const BYTE* p = raw.data();
+		const BYTE* end = p + raw.size();
+
+		for (;;) {
+			if (p + sizeof(FILE_STREAM_INFORMATION) > end) break;
+			const FILE_STREAM_INFORMATION* e = reinterpret_cast<const FILE_STREAM_INFORMATION*>(p);
+			result.push_back({
+				nstring(e->StreamName, e->StreamNameLength),
+				e->StreamSize.QuadPart,
+				e->StreamAllocationSize.QuadPart
+			});
+			if (e->NextEntryOffset == 0) break;
+			p += e->NextEntryOffset;
+		}
+		return result;
+	}
+
+	ads_info NtixFileLib::list_ads(const handle& hFile) const
+	{
+
+		ads_info ai;
+		ai.raw.resize(4096);
+		IO_STATUS_BLOCK isb;
+		NTSTATUS s;
+
+		for (;;) {
+			s = query_information(hFile.get(), &isb, ai.raw.data(), (ULONG)ai.raw.size(), FileStreamInformation);
+			if (s != STATUS_BUFFER_OVERFLOW && s != STATUS_BUFFER_TOO_SMALL) break;
+			ai.raw.resize(ai.raw.size() * 2);
+		}
+
+		if (!NT_SUCCESS(s))
+			throw nexception("NtixFileLib::list_ads", s);
+
+		ai.raw.resize((ULONG)isb.Information);
+		return ai;
+	}
 
 }

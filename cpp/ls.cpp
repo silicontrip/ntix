@@ -155,6 +155,7 @@ class NtixLs {
 			nfl->close(hSrc);
 			return rl;
 		}
+
 		void list_vector_file(npath parent, vector<file_directory_info> dl)
 		{
 			if (long_format_) {
