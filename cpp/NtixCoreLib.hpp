@@ -4,6 +4,7 @@
 #include <string>
 
 #include "NtixLoader.hpp"
+#include "handle.hpp"
 #include "nexception.hpp"
 #include "nstring.hpp"
 
@@ -35,30 +36,6 @@ NTDLL_CORE_EXPORTS
 // );
 
 namespace ntix {
-
-    class handle {
-        HANDLE h_ = nullptr;
-        _NtClose_t close_ = nullptr;
-    public:
-        handle() noexcept : h_(nullptr), close_(nullptr) {}
-        explicit handle(HANDLE h, _NtClose_t fn) : h_(h), close_(fn) {}
-        ~handle() { if (h_) close_(h_); }
-        handle(handle&& o) noexcept : h_(o.release()), close_(o.close_) {}
-        handle(const handle&) = delete;
-        //handle& operator=(const handle&) = delete;
-        handle& operator=(handle&& o) noexcept {
-            if (this != &o) {
-                if (h_) close_(h_);
-                h_ = o.release();
-                close_ = o.close_;
-            }
-            return *this;
-        }
-        HANDLE get() const { return h_; }
-        HANDLE* ptr() { return &h_; }
-        HANDLE release() { HANDLE t = h_; h_ = nullptr; return t; }
-        explicit operator bool() const { return h_ != nullptr; }
-    };
 
 	class NtixCoreLib {
 	private:
