@@ -130,6 +130,15 @@ struct reparse_info {
     nstring print_name() const;
 };
 
+struct fs_info {
+    std::vector<BYTE> raw;
+    FILE_FS_ATTRIBUTE_INFORMATION* ffai() { return reinterpret_cast<FILE_FS_ATTRIBUTE_INFORMATION*>(raw.data()); }
+    const FILE_FS_ATTRIBUTE_INFORMATION* ffai() const { return reinterpret_cast<const FILE_FS_ATTRIBUTE_INFORMATION*>(raw.data()); }
+    ULONG attr() const { return ffai()->FileSystemAttributes; }
+    LONG maxlen() const { return ffai()->MaximumComponentNameLength; }
+    nstring name() const { return nstring(ffai()->FileSystemName, ffai()->FileSystemNameLength); };
+};
+
 typedef struct file_directory_info_t {
 	nstring name;
 	// not doing file index because it's different to fileid which we use in overloaded open
@@ -142,10 +151,7 @@ typedef struct file_directory_info_t {
 	ULONG attrib;
 } file_directory_info;
 
-typedef struct mount_point_t
-{
-	nstring symlink;
-} mount_point;
+
 
 	class NtixFileLib {
 	private:
@@ -257,6 +263,7 @@ NTDLL_FILE_EXPORTS
 		bool exists(npath p) const;
 		bool dir_exists(npath p) const;
 		bool is_fs(npath p) const;
+		fs_info get_fs_info(HANDLE hDevice) const;
 
 
 		UINT64 disk_size(HANDLE hDevice) const;

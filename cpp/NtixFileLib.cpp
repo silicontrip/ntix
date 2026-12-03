@@ -210,6 +210,17 @@ NTDLL_FILE_EXPORTS
 		return true;
 	}
 
+	fs_info NtixFileLib::get_fs_info(HANDLE hDevice) const
+	{
+	    fs_info f;
+	    f.raw.resize(sizeof(FILE_FS_ATTRIBUTE_INFORMATION) + 256 * sizeof(WCHAR));
+		IO_STATUS_BLOCK isb;
+		NTSTATUS s = query_volume(hDevice, &isb, f.ffai(), (ULONG)f.raw.size(), FileFsAttributeInformation);
+		if (s != STATUS_BUFFER_OVERFLOW && !NT_SUCCESS(s))
+		    throw nexception("NtixFileLib::get_fs_info query_volume",s);
+		return f;
+	}
+
 	std::vector<file_directory_info> NtixFileLib::read_directory(npath p) const
 	{
 		// the trailing '\' is harmless on a directory and required at a device root
