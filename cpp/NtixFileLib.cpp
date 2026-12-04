@@ -589,10 +589,8 @@ NTDLL_FILE_EXPORTS
 		for (;;) {
 			s = query_ea(h.get(), &isb, buf.data(), (ULONG)buf.size(), FALSE, NULL, 0, NULL, TRUE);
 			// No EAs on this file
-			if (s == 0x80000012L || s == 0xC0000225L) { // STATUS_NO_EAS_ON_FILE / STATUS_NOT_FOUND
-				close(h);
+			if (s == 0xc0000052L || s == 0xC0000225L) // STATUS_NO_EAS_ON_FILE / STATUS_NOT_FOUND
 				return {};
-			}
 			if (s != STATUS_BUFFER_OVERFLOW && s != 0xC0000023L) // STATUS_BUFFER_TOO_SMALL
 				break;
 			buf.resize(buf.size() * 2);
