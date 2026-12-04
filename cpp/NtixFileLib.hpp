@@ -151,6 +151,10 @@ struct fs_info {
     nstring name() const { return nstring(ffai()->FileSystemName, ffai()->FileSystemNameLength); };
 };
 
+struct ea_info {
+    std::vector<BYTE> raw;
+    const FILE_FULL_EA_INFORMATION* begin() const { return reinterpret_cast<const FILE_FULL_EA_INFORMATION*>(raw.data()); }
+};
 
 struct ads_entry {
     nstring name;     // full stream token e.g. :foo:$DATA
@@ -300,7 +304,8 @@ NTDLL_FILE_EXPORTS
 		void set_info(const handle& hFile, file_attrs f) const;
 
 		LONGLONG get_size(const handle& hFile) const;
-		void delete_file(const handle& p, bool ignore_readonly = false) const;
+		void unlink_file(const handle& hFile, bool ignore_readonly = false) const;
+		void delete_file(const handle& hFile) const;
 
 		ULONG read_data(const handle& h, void* buf, ULONG len) const;
 		void write_data(const handle& h, const void* buf, ULONG len) const;

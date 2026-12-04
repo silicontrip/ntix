@@ -533,7 +533,7 @@ NTDLL_FILE_EXPORTS
 	// open (with FILE_SHARE_DELETE); the data goes when the last handle closes.
 	// Falls back to classic delete-on-last-close where the Ex class isn't supported
 	// (pre-1709 Windows, FAT, many network redirectors).
-	void NtixFileLib::delete_file(const handle& hFile, bool ignore_readonly) const
+	void NtixFileLib::unlink_file(const handle& hFile, bool ignore_readonly) const
 	{
 		// FILE_OPEN_REPARSE_POINT: delete the link itself, never its target
 		//HANDLE hFile = open(p, DELETE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
@@ -547,15 +547,17 @@ NTDLL_FILE_EXPORTS
 
 		NTSTATUS s = set_information(hFile.get(), &isb, &fdie, sizeof(fdie), FileDispositionInformationEx);
 
-		if (s == STATUS_INVALID_INFO_CLASS || s == STATUS_INVALID_PARAMETER || s == STATUS_NOT_SUPPORTED)
-		{
-			// no ignore-readonly here: a read-only file fails with STATUS_CANNOT_DELETE,
-			// the caller clears the attribute with set_info and retries
-			FILE_DISPOSITION_INFORMATION fdi;
-			fdi.DoDeleteFile = TRUE;
-			s = set_information(hFile.get(), &isb, &fdi, sizeof(fdi), FileDispositionInformation);
-		}
-		close(hFile);
+		// close(hFile);
+		if (!NT_SUCCESS(s))
+			throw nexception("NtixFileLib::unlink_file set_information", s);
+	}
+
+	void NtixFileLib::delete_file(const handle& hFile) const
+	{
+		IO_STATUS_BLOCK isb;
+		FILE_DISPOSITION_INFORMATION fdi;
+		fdi.DoDeleteFile = TRUE;
+		NTSTATUS s = set_information(hFile.get(), &isb, &fdi, sizeof(fdi), FileDispositionInformation);
 		if (!NT_SUCCESS(s))
 			throw nexception("NtixFileLib::delete_file set_information", s);
 	}
