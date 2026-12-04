@@ -221,6 +221,8 @@ class NtixCp {
         static void copy_ads(const handle& hSrc, const handle& hDst)
         {
             // list ADS
+          NtixFileLib* nfl = NtixFileLib::get_instance();
+            ads_info ai = nfl->list_ads(hSrc);
             //  for (ads name)
             //    copy_data
         }
