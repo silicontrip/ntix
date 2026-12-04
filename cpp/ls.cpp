@@ -156,25 +156,56 @@ class NtixLs {
 			return rl;
 		}
 
+		nstring extended_data(npath p)
+		{
+		    NtixFileLib* nfl = NtixFileLib::get_instance();
+			handle hSrc = nfl->open(p.resolve(),FILE_READ_ATTRIBUTES|FILE_READ_EA|SYNCHRONIZE,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,FILE_OPEN,FILE_OPEN_REPARSE_POINT|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
+			vector<BYTE> ea = nfl->read_ea(hSrc);
+			ads_info ads = nfl->list_ads(hSrc);
+			// acl_info acl = nfl->get_acl(hSrc);
+			nfl->close(hSrc);
+
+			string extended="";
+			if(ea.empty())
+			    extended += " ";
+			else
+			    extended += "@";
+			if (ads.entries().size() <= 1)
+			    extended += " ";
+			else
+ 			    extended += ":";
+
+			// if (!acl.entries().empty())
+			    // flag |= 4;
+							extended += " ";
+
+			return nstring(extended);
+		}
+
 		void list_vector_file(npath parent, vector<file_directory_info> dl)
 		{
 			if (long_format_) {
 				for (file_directory_info entry: dl)
 				{
+				    try {
+					//if (entry.name == "." || entry.name == "..") continue;
+					npath e(entry.name);
 					nstring date_str = date_formatter(entry.wtime);
+					nstring ed = extended_data(parent.append_path(e));
 					if (entry.attrib & 0x400)
 					{
-
-						npath e(entry.name);
 						try {
 							reparse_info rl = read_reparse(parent.append_path(e));
-							cout << attribute_str(entry.attrib) << " " << setfill(' ') << setw(10) << entry.size << " " << date_str << " " << format_name(entry.name) << " -> " << rl.sub_name() << endl;
+							cout << attribute_str(entry.attrib) << ed << " " << setfill(' ') << setw(10) << entry.size << " " << date_str << " " << format_name(entry.name) << " -> " << rl.sub_name() << endl;
 						} catch (nexception& e) {
-							cout << attribute_str(entry.attrib) << " " << setfill(' ') << setw(10) << entry.size << " " << date_str << " " << format_name(entry.name) << " -> [" << e.status_str() << "]" << endl;
+							cout << attribute_str(entry.attrib) << ed << " " << setfill(' ') << setw(10) << entry.size << " " << date_str << " " << format_name(entry.name) << " -> [" << e.status_str() << "]" << endl;
 						}
 
 					} else {
-						cout << attribute_str(entry.attrib) << " " << setfill(' ') << setw(10) << entry.size << " " << date_str << " " << format_name(entry.name) << endl;
+						cout << attribute_str(entry.attrib) << ed << " " << setfill(' ') << setw(10) << entry.size << " " << date_str << " " << format_name(entry.name) << endl;
+					}
+					} catch (const nexception& ec) {
+					    cerr << "error: " << ec << endl;
 					}
 				}
 
@@ -256,12 +287,12 @@ class NtixLs {
 				npath path = p.resolve();
 				nstring t = path.type();
 
-				//cerr << "DEBUG: path: " << path << " type: " << t << endl;
+				// cerr << "DEBUG: path: " << path << " type: " << t << endl;
 
 				if (t == "File") {
 					vector<file_directory_info> dl = NtixFileLib::get_instance()->read_directory(path);
 					std::sort(dl.begin(), dl.end(), sortFileName);
-					list_vector_file(path,dl);
+					list_vector_file(p,dl);
 					if (recursive_)
 						for (file_directory_info f : dl)
 						{
