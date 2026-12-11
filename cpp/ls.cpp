@@ -93,6 +93,7 @@ class NtixLs {
 		bool sortsize_;
 		bool sortdate_;
 		bool sortreverse_;
+		bool list_ads_;
 
 
 		nstring format_name (nstring s)
@@ -203,6 +204,22 @@ class NtixLs {
 
 					} else {
 						cout << attribute_str(entry.attrib) << ed << " " << setfill(' ') << setw(10) << entry.size << " " << date_str << " " << format_name(entry.name) << endl;
+					}
+					if (list_ads_) {
+						try {
+							NtixFileLib* nfl = NtixFileLib::get_instance();
+							handle h = nfl->open(parent.append_path(e),
+								FILE_READ_ATTRIBUTES|SYNCHRONIZE,
+								FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+								FILE_OPEN,
+								FILE_OPEN_REPARSE_POINT|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
+							ads_info ai = nfl->list_ads(h);
+							nfl->close(h);
+							for (ads_entry& ae : ai.entries()) {
+								if (ae.name == "::$DATA") continue;
+								cout << "  " << ae.name << "\t" << ae.size << endl;
+							}
+						} catch (const nexception&) {}
 					}
 					} catch (const nexception& ec) {
 					    cerr << "error: " << ec << endl;
@@ -391,10 +408,11 @@ int main (int argc, char* argv[])
 	ag.add_req("S","size",0);
 	ag.add_req("t","time",0);
 	ag.add_req("r","reverse",0);
+	ag.add_req(":","",0);
 
 	if (!ag.parse())
 	{
-		cerr << "usage: ls [-dlPRrStx] <nt_path>" << endl;
+		cerr << "usage: ls [-:dlPRrStx] <nt_path>" << endl;
 		exit(1);
 	}
 
@@ -408,6 +426,7 @@ int main (int argc, char* argv[])
 	ls.sortdate_ = ag.has_option("t");
 	ls.sortsize_ = ag.has_option("S");
 	ls.sortreverse_ = ag.has_option("r");
+	ls.list_ads_ = ag.has_option(":");
 
 	NtixObjectLib* nol = NtixObjectLib::get_instance();
 	NtixFileLib* nfl = NtixFileLib::get_instance();
