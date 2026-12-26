@@ -65,7 +65,7 @@ class NtixRm {
 		// Only ask for what deletion needs. FILE_GENERIC_WRITE includes FILE_WRITE_DATA, which
 		// is refused on read-only files and on files whose ACL grants DELETE but not write.
 		ULONG share = FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE;
-		ULONG opts = FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT;
+		ULONG opts = FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT|FILE_OPEN_REPARSE_POINT;
 		handle hSrc;
 		try {
 			hSrc = nfl->open(t.resolve(),DELETE|FILE_READ_ATTRIBUTES|FILE_WRITE_ATTRIBUTES|SYNCHRONIZE,share,FILE_OPEN,opts);
