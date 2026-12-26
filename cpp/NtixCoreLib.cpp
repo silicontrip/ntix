@@ -130,11 +130,6 @@ NTDLL_CORE_EXPORTS
 		return _RtlUnicodeToMultiByteN (utf8,max,bytes,ustr,len);
 	}
 
-	NTSTATUS NtixCoreLib::full_pathname(PCWSTR filename, ULONG len, PWSTR buffer, PWSTR* filepart) const
-	{
-		return _RtlGetFullPathName_U(filename, len, buffer, filepart);
-	}
-
 	NTSTATUS NtixCoreLib::query_system_time(PLARGE_INTEGER sysTime) const
 	{
 		return _NtQuerySystemTime(sysTime);
@@ -189,14 +184,16 @@ NTDLL_CORE_EXPORTS
 		return result;
 	}
 
-	std::wstring NtixCoreLib::resolve_path(const std::wstring& in) const {
-		ULONG needed = full_pathname(in.c_str(), 0, nullptr, nullptr);
+	// RtlGetCurrentDirectory_U returns bytes (excluding the NUL) on success, or the
+	// required size including the NUL if the buffer was too small; 0 is failure.
+	std::wstring NtixCoreLib::current_directory() const {
+		ULONG needed = _RtlGetCurrentDirectory_U(0, nullptr);
 		if (needed == 0)
-			throw nexception("npath::ResolveFullPath failed", STATUS_UNSUCCESSFUL);
+			throw nexception("NtixCoreLib::current_directory failed", STATUS_UNSUCCESSFUL);
 		std::wstring result(needed / sizeof(WCHAR), L'\0');
-		ULONG written = NtixCoreLib::get_instance()->full_pathname(in.c_str(), needed, result.data(), nullptr);
-		if (written == 0)
-			throw nexception("npath::ResolveFullPath failed", STATUS_UNSUCCESSFUL);
+		ULONG written = _RtlGetCurrentDirectory_U(needed, result.data());
+		if (written == 0 || written >= needed)
+			throw nexception("NtixCoreLib::current_directory failed", STATUS_UNSUCCESSFUL);
 		result.resize(written / sizeof(WCHAR));
 		return result;
 	}
