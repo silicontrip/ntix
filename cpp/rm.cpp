@@ -62,50 +62,63 @@ class NtixRm {
 		}
 		NtixFileLib* nfl = NtixFileLib::get_instance();
 
-	    handle hSrc = nfl->open(t.resolve(),DELETE|FILE_READ_ATTRIBUTES|FILE_GENERIC_WRITE|SYNCHRONIZE,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,FILE_OPEN,FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
+		// Only ask for what deletion needs. FILE_GENERIC_WRITE includes FILE_WRITE_DATA, which
+		// is refused on read-only files and on files whose ACL grants DELETE but not write.
+		ULONG share = FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE;
+		ULONG opts = FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT;
+		handle hSrc;
+		try {
+			hSrc = nfl->open(t.resolve(),DELETE|FILE_READ_ATTRIBUTES|FILE_WRITE_ATTRIBUTES|SYNCHRONIZE,share,FILE_OPEN,opts);
+		} catch (nexception& e) {
+			if (e.status() != 0xC0000022) // STATUS_ACCESS_DENIED
+				throw;
+			// ACL may not allow writing attributes; we can still delete a non read-only file
+			hSrc = nfl->open(t.resolve(),DELETE|FILE_READ_ATTRIBUTES|SYNCHRONIZE,share,FILE_OPEN,opts);
+		}
 
-		vector<ULONG_PTR>c = nfl->processes_using(hSrc);
-		if (c.size() > 1)
-		{
-            try {
-                nfl->unlink_file(hSrc,true);
-            } catch (nexception e) {
-    			// rename
-    			for (;;) {
-    				string post = NtixCoreLib::get_instance()->unique_string();
-    				stringstream ss;
-    				ss << t.nstr() << "." << post;
-    				nstring tname(ss.str());
-    				npath tpath(tname);
-    				try {
-    					// we want to move to the sibling of the top level if this is a recurse
-    					NtixFileLib::get_instance()->rename(hSrc,tpath.resolve(),false);
-    					break;
-    				} catch (nexception& e) {
-    					if (e.status() != 0xC0000035)
-    						throw e;
-    				}
-    			}
-            }
-		} else {
-    		if (force)
-    		{
-    			// remove readonly if present
-    			file_attrs fdi = nfl->get_info(hSrc);
-    			if (fdi.attrib & 0x1)
-    			{
-    			    try {
-    					nfl->unlink_file(hSrc,true);
-    				} catch (nexception e) {
-    				// has read only
-    				    fdi.attrib &= ~FILE_ATTRIBUTE_READONLY;
-    					nfl->set_info(hSrc,fdi);
-    					nfl->delete_file(hSrc);
-    				}
-    			}
-    		} else {
-                nfl->delete_file(hSrc);
-            }
+		try {
+			// force => ignore the read-only attribute as part of the unlink
+			nfl->unlink_file(hSrc,force);
+		} catch (nexception& e1) {
+			try {
+				// no POSIX delete support (FAT, redirectors, old Windows): classic delete
+				if (force)
+				{
+					file_attrs fdi = nfl->get_info(hSrc);
+					if (fdi.attrib & FILE_ATTRIBUTE_READONLY)
+					{
+						fdi.attrib &= ~FILE_ATTRIBUTE_READONLY;
+						nfl->set_info(hSrc,fdi);
+					}
+				}
+				nfl->delete_file(hSrc);
+			} catch (nexception& e2) {
+				// still failing: if someone else has it open, move it out of the way
+				vector<ULONG_PTR> c = nfl->processes_using(hSrc);
+				if (c.size() <= 1)
+				{
+					nfl->close(hSrc);
+					throw;
+				}
+				for (;;) {
+					string post = NtixCoreLib::get_instance()->unique_string();
+					stringstream ss;
+					ss << t.nstr() << "." << post;
+					nstring tname(ss.str());
+					npath tpath(tname);
+					try {
+						nfl->rename(hSrc,tpath.resolve(),false);
+						break;
+					} catch (nexception& e3) {
+						if (e3.status() != 0xC0000035) // name collision: try another
+						{
+							nfl->close(hSrc);
+							throw;
+						}
+					}
+				}
+				try { nfl->delete_file(hSrc); } catch (nexception&) {}
+			}
 		}
 		nfl->close(hSrc);
 		if (verbose)
