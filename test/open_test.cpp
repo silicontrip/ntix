@@ -73,7 +73,6 @@ int main(int argc, char* argv[]) {
 
 		int acc[] = {1,2,4,8,16,32,64,128,256,65536,131072,262144,524288,1048576};
 
-
 		for (nstring a : ag.get_arguments())
 		{
 			npath pp(a);
@@ -86,26 +85,18 @@ int main(int argc, char* argv[]) {
 				{
 					try {
 						handle h = nfl->open(fq,access,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,FILE_OPEN,FILE_OPEN_FOR_BACKUP_INTENT);
-						cout << "access " << setw(12) << access_str(access) << " ALLOWED ";
 						nfl->close(h);
+						cout << "access " << setw(12) << access_str(access) << " ALLOWED ";
 
 						cout << "(";
-						bool first = true;
-						UINT display = 7;
 						for(ULONG share=0; share < 8; share++)
 						{
-							if ((share & display) == share)
-							{
-								try {
-									handle h = nfl->open(fq,access,share,FILE_OPEN,FILE_OPEN_FOR_BACKUP_INTENT);
-									display &= share;
-									nfl->close(h);
-									if (!first)
-										cout << " ";
-									first = false;
-									cout << share_str(share);
-								} catch (nexception& e) { }
-							}
+							try {
+								handle h = nfl->open(fq,access,share,FILE_OPEN,FILE_OPEN_FOR_BACKUP_INTENT);
+								nfl->close(h);
+								cout << share_str(share);
+								break;
+							} catch (nexception& e) { }
 						}
 						cout << ")" << endl;
 					} catch (nexception& e) {
