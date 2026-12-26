@@ -555,7 +555,7 @@ int main(int argc, char *argv[]) {
 				nstring otype = nol->get_type(relpath); // object paths are always absolute
 				if (otype=="Device")
 				{
-				    npath dtarget = target;
+					npath dtarget = target;
 
 				    if (target_exists && target_is_dir)
 					    dtarget = target.append_path(relpath);

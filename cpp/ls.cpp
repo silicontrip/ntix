@@ -160,27 +160,32 @@ class NtixLs {
 		nstring extended_data(npath p)
 		{
 		    NtixFileLib* nfl = NtixFileLib::get_instance();
-			handle hSrc = nfl->open(p.resolve(),FILE_READ_ATTRIBUTES|FILE_READ_EA|SYNCHRONIZE,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,FILE_OPEN,FILE_OPEN_REPARSE_POINT|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
-			vector<BYTE> ea = nfl->read_ea(hSrc);
-			ads_info ads = nfl->list_ads(hSrc);
-			// acl_info acl = nfl->get_acl(hSrc);
-			nfl->close(hSrc);
+			try {
+				handle hSrc = nfl->open(p.resolve(),FILE_READ_ATTRIBUTES|FILE_READ_EA,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,FILE_OPEN,FILE_OPEN_REPARSE_POINT|FILE_OPEN_FOR_BACKUP_INTENT);
+				vector<BYTE> ea = nfl->read_ea(hSrc);
+				ads_info ads = nfl->list_ads(hSrc);
+				// acl_info acl = nfl->get_acl(hSrc);
+				nfl->close(hSrc);
 
-			string extended="";
-			if(ea.empty())
-			    extended += " ";
-			else
-			    extended += "@";
-			if (ads.entries().size() <= 1)
-			    extended += " ";
-			else
- 			    extended += ":";
+				string extended="";
+				if(ea.empty())
+				    extended += " ";
+				else
+				    extended += "@";
+				if (ads.entries().size() <= 1)
+				    extended += " ";
+				else
+	 			    extended += ":";
 
-			// if (!acl.entries().empty())
-			    // flag |= 4;
-							extended += " ";
+				// if (!acl.entries().empty())
+				    // flag |= 4;
+				extended += " ";
+				return nstring(extended);
 
-			return nstring(extended);
+			} catch (nexception e) {
+				return nstring("   ");
+			}
+
 		}
 
 		void list_vector_file(npath parent, vector<file_directory_info> dl)
@@ -189,40 +194,40 @@ class NtixLs {
 				for (file_directory_info entry: dl)
 				{
 				    try {
-					//if (entry.name == "." || entry.name == "..") continue;
-					npath e(entry.name);
-					nstring date_str = date_formatter(entry.wtime);
-					nstring ed = extended_data(parent.append_path(e));
-					if (entry.attrib & 0x400)
-					{
-						try {
-							reparse_info rl = read_reparse(parent.append_path(e));
-							cout << attribute_str(entry.attrib) << ed << " " << setfill(' ') << setw(10) << entry.size << " " << date_str << " " << format_name(entry.name) << " -> " << rl.sub_name() << endl;
-						} catch (nexception& e) {
-							cout << attribute_str(entry.attrib) << ed << " " << setfill(' ') << setw(10) << entry.size << " " << date_str << " " << format_name(entry.name) << " -> [" << e.status_str() << "]" << endl;
-						}
-
-					} else {
-						cout << attribute_str(entry.attrib) << ed << " " << setfill(' ') << setw(10) << entry.size << " " << date_str << " " << format_name(entry.name) << endl;
-					}
-					if (list_ads_) {
-						try {
-							NtixFileLib* nfl = NtixFileLib::get_instance();
-							handle h = nfl->open(parent.append_path(e),
-								FILE_READ_ATTRIBUTES|SYNCHRONIZE,
-								FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
-								FILE_OPEN,
-								FILE_OPEN_REPARSE_POINT|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
-							ads_info ai = nfl->list_ads(h);
-							nfl->close(h);
-							for (ads_entry& ae : ai.entries()) {
-								if (ae.name == "::$DATA") continue;
-								cout << "  " << ae.name << "\t" << ae.size << endl;
+						//if (entry.name == "." || entry.name == "..") continue;
+						npath e(entry.name);
+						nstring date_str = date_formatter(entry.wtime);
+						nstring ed = extended_data(parent.append_path(e));
+						if (entry.attrib & 0x400)
+						{
+							try {
+								reparse_info rl = read_reparse(parent.append_path(e));
+								cout << attribute_str(entry.attrib) << ed << " " << setfill(' ') << setw(10) << entry.size << " " << date_str << " " << format_name(entry.name) << " -> " << rl.sub_name() << endl;
+							} catch (nexception& e) {
+								cout << attribute_str(entry.attrib) << ed << " " << setfill(' ') << setw(10) << entry.size << " " << date_str << " " << format_name(entry.name) << " -> [" << e.status_str() << "]" << endl;
 							}
-						} catch (const nexception&) {}
-					}
+
+						} else {
+							cout << attribute_str(entry.attrib) << ed << " " << setfill(' ') << setw(10) << entry.size << " " << date_str << " " << format_name(entry.name) << endl;
+						}
+						if (list_ads_) {
+							try {
+								NtixFileLib* nfl = NtixFileLib::get_instance();
+								handle h = nfl->open(parent.append_path(e),
+									FILE_READ_ATTRIBUTES|SYNCHRONIZE,
+									FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+									FILE_OPEN,
+									FILE_OPEN_REPARSE_POINT|FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
+								ads_info ai = nfl->list_ads(h);
+								nfl->close(h);
+								for (ads_entry& ae : ai.entries()) {
+									if (ae.name == "::$DATA") continue;
+									cout << "  " << ae.name << "\t" << ae.size << endl;
+								}
+							} catch (const nexception&) {}
+						}
 					} catch (const nexception& ec) {
-					    cerr << "error: " << ec << endl;
+					    cerr << "ls: " << entry.name <<" error: " << ec << endl;
 					}
 				}
 
@@ -237,13 +242,16 @@ class NtixLs {
 
 		void list_vector_object(npath parent, vector<directory_info> dl)
 		{
+#ifdef DEBUG
+			cerr << "DEBUG: ls: list_vector_object(" << parent << ", dl)" << endl;
+#endif
 			if (long_format_) {
 				for (directory_info entry: dl)
 					if (entry.type == "SymbolicLink")
 					{
 						try {
 							npath child(entry.name);
-							npath link = NtixObjectLib::get_instance()->get_symbolic_link_path(parent.append_path(child));
+							npath link = NtixObjectLib::get_instance()->get_symbolic_link_path(parent.append_path(child).resolve());
 							cout << "o " << setw(20) << entry.type << " " << entry.name << " -> " << link <<  endl;
 						} catch (nexception& e) {
 							cout << "o " << setw(20) << entry.type << " " << entry.name << " -> [" << e.status_str() << "]" <<  endl;
