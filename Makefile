@@ -13,10 +13,11 @@ LIBS = -lntdll
 CPP_CORE_OBJS = cpp/narguments.o cpp/nexception.o cpp/nstring.o cpp/npath.o cpp/NtixCoreLib.o cpp/NtixLoader.o cpp/NtixObjectLib.o cpp/NtixFileLib.o cpp/NtixRegistryLib.o
 
 
-TEST = bin/test_cpp.exe bin/path_test.exe
+TEST = bin/test_cpp.exe bin/path_test.exe bin/open_test.exe
 
 TOOLS = \
 	bin/cp.exe \
+	bin/lock.exe \
 	bin/ls.exe \
 	bin/mount.exe \
 	bin/mv.exe \
@@ -42,7 +43,13 @@ bin/test_cpp.exe: test/test_cpp.cpp $(CPP_CORE_OBJS)
 bin/path_test.exe: test/path_test.cpp $(CPP_CORE_OBJS)
 	$(CXX) $(CFLAGS) $(CXXFLAGS) $^ -o $@  $(CXX_LDFLAGS) $(LIBS)
 
+bin/open_test.exe: test/open_test.cpp $(CPP_CORE_OBJS)
+	$(CXX) $(CFLAGS) $(CXXFLAGS) $^ -o $@  $(CXX_LDFLAGS) $(LIBS)
+
 bin/cp.exe: cpp/cp.cpp $(CPP_CORE_OBJS)
+	$(CXX) $(CFLAGS) $(CXXFLAGS) $^ -o $@ $(CXX_LDFLAGS) $(LIBS)
+
+bin/lock.exe: cpp/lock.cpp $(CPP_CORE_OBJS)
 	$(CXX) $(CFLAGS) $(CXXFLAGS) $^ -o $@ $(CXX_LDFLAGS) $(LIBS)
 
 bin/ls.exe: cpp/ls.cpp $(CPP_CORE_OBJS)
