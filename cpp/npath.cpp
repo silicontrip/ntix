@@ -145,19 +145,124 @@ namespace ntix {
 		return results;
 	}
 
+	// split on '\' or '/', dropping empty elements
+	static std::vector<std::string> split_dos(const std::string& s)
+	{
+		std::vector<std::string> out;
+		std::string cur;
+		for (char c : s) {
+			if (c == '\\' || c == '/') {
+				if (!cur.empty()) out.push_back(cur);
+				cur.clear();
+			} else
+				cur += c;
+		}
+		if (!cur.empty()) out.push_back(cur);
+		return out;
+	}
+
+	static void apply_elements(std::vector<std::string>& stack, const std::vector<std::string>& elems)
+	{
+		for (const std::string& e : elems) {
+			if (e == ".")
+				continue;
+			if (e == "..") {
+				if (!stack.empty()) stack.pop_back();  // '..' at the OM root stays at the root
+				continue;
+			}
+			stack.push_back(e);
+		}
+	}
+
+	static npath join_om(const std::vector<std::string>& stack)
+	{
+		std::string r;
+		for (const std::string& e : stack) r += "\\" + e;
+		return npath(nstring(r.empty() ? std::string("\\") : r));
+	}
+
+	const npath npath::remove_dots() const
+	{
+		if (!absolute())
+			return *this;
+		std::vector<std::string> stack;
+		apply_elements(stack, split_dos(path_.str()));
+		npath r = join_om(stack);
+		return trailing() ? r.with_trailing() : r;
+	}
+
+	// DOS-style / relative user path -> absolute OM path, without RtlGetFullPathName_U.
+	//
+	// The drive (X:) or UNC prefix is symlink-resolved FIRST and the '.'/'..' elements are then
+	// applied to the resolved OM path, so C:\.. climbs out of the volume to \Device rather than
+	// clamping at the drive root as Win32 would. No name is ever altered, so CON, NUL, "foo." and
+	// "foo " pass through untouched.
 	const npath npath::resolve() const
 	{
 		if (path_.front() == '\\')
 			return *this;  // already OM-absolute -- ntix_resolve_path never normalizes this branch either
 
-		std::wstring full = NtixCoreLib::get_instance()->resolve_path(path_.wc_str());
-		//std::cerr << "npath::resolve() DEBUG: full: " << nstring(full) << std::endl;
-		if (trailing())
-			return npath(nstring("\\??\\" + nstring(full).str())).normalise().with_trailing();
-		else
-			return npath(nstring("\\??\\" + nstring(full).str())).normalise();
+		const std::string in = path_.str();
+		const bool dotend = [&] {
+			std::vector<std::string> e = split_dos(in);
+			return !e.empty() && (e.back() == "." || e.back() == "..");
+		}();
+		const bool want_trailing = !in.empty() && (in.back() == '\\' || in.back() == '/');
 
-}
+		auto is_sep = [](char c) { return c == '\\' || c == '/'; };
+		auto has_drive = [](const std::string& s) {
+			return s.size() >= 2 && s[1] == ':' && ((s[0] >= 'A' && s[0] <= 'Z') || (s[0] >= 'a' && s[0] <= 'z'));
+		};
+
+		std::string cwd = nstring(NtixCoreLib::get_instance()->current_directory()).str();
+
+		// Reduce to a fully qualified DOS string: "X:\..." or "\\server\share\..."
+		std::string full;
+		if (has_drive(in)) {
+			if (in.size() > 2 && is_sep(in[2]))
+				full = in;
+			else if (has_drive(cwd) && (toupper((unsigned char)cwd[0]) == toupper((unsigned char)in[0])))
+				full = cwd + "\\" + in.substr(2);   // X:foo, same drive as cwd
+			else
+				full = in.substr(0, 2) + "\\" + in.substr(2);  // X:foo, other drive: its root (no =X: env lookup)
+		} else
+			full = cwd + "\\" + in;
+
+		// Split into OM prefix + elements
+		std::string prefix;
+		std::vector<std::string> elems;
+		if (has_drive(full)) {
+			prefix = "\\??\\" + full.substr(0, 2);
+			elems = split_dos(full.substr(2));
+		} else if (full.size() > 1 && is_sep(full[0]) && is_sep(full[1])) {
+			// \\?\X:\..., \\.\X:\..., \\server\share\...
+			std::string rest = full.substr(2);
+			if (rest.size() >= 2 && (rest[0] == '?' || rest[0] == '.') && is_sep(rest[1])) {
+				std::string tail = rest.substr(2);
+				if (has_drive(tail)) {
+					prefix = "\\??\\" + tail.substr(0, 2);
+					elems = split_dos(tail.substr(2));
+				} else {
+					prefix = "\\??";
+					elems = split_dos(tail);
+				}
+			} else {
+				prefix = "\\??\\UNC";
+				elems = split_dos(rest);
+			}
+		} else
+			throw nexception("npath::resolve unsupported path form", STATUS_OBJECT_PATH_SYNTAX_BAD);
+
+		// symlink-resolve just the prefix (dot-free, so safe to hand to the OM)
+		npath base = npath(nstring(prefix)).normalise();
+		std::vector<std::string> stack = split_dos(base.str());
+		apply_elements(stack, elems);
+
+		npath result = join_om(stack);
+		if (want_trailing || (dotend && stack.size() >= 2))  // "foo\.." names a directory; \Device\Vol needs the trailing \ to mean the volume root
+			result = result.with_trailing();
+		return result;
+	}
 
 	const npath npath::append_path(const npath& path) const
 	{

@@ -34,6 +34,12 @@ namespace ntix {
 			const npath normalise() const;
 			const npath resolve() const;
 
+			// Purely lexical removal of '.' and '..' elements and repeated separators from an
+			// absolute OM path. '..' pops any element (crossing device/volume boundaries) and
+			// stops at '\'. Unlike RtlGetFullPathName_U it never touches names (no CON/NUL
+			// mapping, no trailing dot/space stripping).
+			const npath remove_dots() const;
+
 			// user path:  .\Directory
 			// converted path: \Device\HarddiskVolume3\Users\example\Directory
 			// this path: \Device\HarddiskVolume3\Users\example\Directory\subdir\file.txt
