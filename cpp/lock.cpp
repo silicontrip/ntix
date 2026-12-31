@@ -11,17 +11,15 @@ using namespace std;
 
 void print_usage()
 {
-
-    cout << "Usage: nt_lock [-DdRrWw] <relative | full NT path>" << endl;
-    cout << "  -d, --delete    lock with delete share access" << endl;
-    cout << "  -r, --read      lock with read share access" << endl;
-    cout << "  -w, --write     lock with write share access" << endl;
-    cout << "  -D              open with delete access" << endl;
-    cout << "  -R              open with read access" << endl;
-    cout << "  -W              open with write access" << endl;
-    cout << "  -t              test what ways a file can be opened" << endl;
+	cout << "Usage: nt_lock [-DdRrWw] <relative | full NT path>" << endl;
+	cout << "  -d, --delete    lock with delete share access" << endl;
+	cout << "  -r, --read      lock with read share access" << endl;
+	cout << "  -w, --write     lock with write share access" << endl;
+	cout << "  -D              open with delete access" << endl;
+	cout << "  -R              open with read access" << endl;
+	cout << "  -W              open with write access" << endl;
+	cout << "  -t              test what ways a file can be opened" << endl;
 	cout << "example: nt_lock -d \\Device\\HarddiskVolume3\\Windows" << endl;
-
 }
 
 string access_str(ULONG access)
@@ -111,14 +109,13 @@ int test (vector<nstring> en)
 			}
 		}
 		return 0;
-    } catch (const nexception& e) {
-        cerr << "ntix error: " << e.what()
-                  << " (0x" << hex << e.status() << ")\n";
-        return 1;
-    } catch (const exception& e) {
-        cerr << "Error: " << e.what() << "\n";
-        return 1;
-    }
+	} catch (const nexception& e) {
+		cerr << "ntix error: " << e.what() << " (0x" << hex << e.status() << ")\n";
+		return 1;
+	} catch (const exception& e) {
+		cerr << "Error: " << e.what() << "\n";
+		return 1;
+	}
 }
 
 int main (int argc, char* argv[])
@@ -137,41 +134,41 @@ int main (int argc, char* argv[])
 
 	if (!ag.parse())
 	{
-        cerr << "Usage: nt_lock [-DdRrtWw] <relative | full NT path>" << endl;
-        return 1;
-    }
+		cerr << "Usage: nt_lock [-DdRrtWw] <relative | full NT path>" << endl;
+		return 1;
+	}
 
-    if (ag.has_option("h")) {
-        print_usage();
-        return 0;
-    }
+	if (ag.has_option("h")) {
+		print_usage();
+		return 0;
+	}
 
 	if (ag.argument_size() == 0)
 	{
-        cerr << "Usage: nt_lock [-DdRrWw] <relative | full NT path>" << endl;
-        return 1;
-    }
+		cerr << "Usage: nt_lock [-DdRrWw] <relative | full NT path>" << endl;
+		return 1;
+	}
 
-    ULONG access = SYNCHRONIZE;
-    ULONG share = 0;
+	ULONG access = SYNCHRONIZE;
+	ULONG share = 0;
 
-    if (ag.has_option("d"))
-        share |= FILE_SHARE_DELETE;
+	if (ag.has_option("d"))
+		share |= FILE_SHARE_DELETE;
 
-    if (ag.has_option("r"))
-        share |= FILE_SHARE_READ;
+	if (ag.has_option("r"))
+		share |= FILE_SHARE_READ;
 
-    if (ag.has_option("w"))
-        share |= FILE_SHARE_WRITE;
+	if (ag.has_option("w"))
+		share |= FILE_SHARE_WRITE;
 
-    if (ag.has_option("D"))
-        access |= DELETE;
+	if (ag.has_option("D"))
+		access |= DELETE;
 
-    if (ag.has_option("R"))
-        access |= FILE_GENERIC_READ;
+	if (ag.has_option("R"))
+		access |= FILE_GENERIC_READ;
 
-    if (ag.has_option("W"))
-    	access |= FILE_GENERIC_WRITE;
+	if (ag.has_option("W"))
+		access |= FILE_GENERIC_WRITE;
 
 	vector<nstring> entries;
 
@@ -188,20 +185,20 @@ int main (int argc, char* argv[])
 		return 1;
 	}
 
-    if (ag.has_option("t"))
-    {
-    	if (access != SYNCHRONIZE)
-     	{
-      		cerr << "lock: can only use test mode by itself"<<endl;
-        	return 1;
-      	}
-     	return test(entries);
-    }
+	if (ag.has_option("t"))
+	{
+		if (access != SYNCHRONIZE)
+		{
+			cerr << "lock: can only use test mode by itself"<<endl;
+			return 1;
+		}
+		return test(entries);
+	}
 
-    if (access == SYNCHRONIZE)
-    {
-        cerr <<  "lock: WARNING no access mode (-DRW)" << endl;
-    }
+	if (access == SYNCHRONIZE)
+	{
+		cerr <<  "lock: WARNING no access mode (-DRW)" << endl;
+	}
 
 	NtixFileLib* nfl = NtixFileLib::get_instance();
 
@@ -211,18 +208,18 @@ int main (int argc, char* argv[])
 		npath n(s);
 		try {
 			// should store these and close them...
-	    	handle hFile = nfl->open(n.resolve(),access,share,FILE_OPEN,FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
+			handle hFile = nfl->open(n.resolve(),access,share,FILE_OPEN,FILE_OPEN_FOR_BACKUP_INTENT|FILE_SYNCHRONOUS_IO_NONALERT);
 			success = true;
 		} catch (const nexception& e) {
 			cerr << "lock: " << n << ": " << e.status_str() << " (0x" << hex << e.status() << ")" << endl;
 		}
-    }
-    if (success)
-    {
-    	printf("Handle locked. Press enter to unlock and exit.\n");
-     	getchar();
-    }
-    // ntix_close(hFile);
+	}
+	if (success)
+	{
+		printf("Handle locked. Press enter to unlock and exit.\n");
+		getchar();
+	}
+	// ntix_close(hFile);
 
-    return 0;
+	return 0;
 }
