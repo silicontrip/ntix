@@ -19,6 +19,7 @@ TOOLS = \
 	bin/cp.exe \
 	bin/lock.exe \
 	bin/ls.exe \
+	bin/mkdir.exe \
 	bin/mount.exe \
 	bin/mv.exe \
 	bin/reboot.exe \
@@ -54,6 +55,10 @@ bin/lock.exe: cpp/lock.cpp $(CPP_CORE_OBJS)
 
 bin/ls.exe: cpp/ls.cpp $(CPP_CORE_OBJS)
 	$(CXX) $(CFLAGS) $(CXXFLAGS) $^ -o $@ $(CXX_LDFLAGS) $(LIBS)
+
+bin/mkdir.exe: cpp/mkdir.cpp $(CPP_CORE_OBJS)
+	$(CXX) $(CFLAGS) $(CXXFLAGS) $^ -o $@ $(CXX_LDFLAGS) $(LIBS)
+
 
 bin/mount.exe: cpp/mount.cpp $(CPP_CORE_OBJS)
 	$(CXX) $(CFLAGS) $(CXXFLAGS) $^ -o $@ $(CXX_LDFLAGS) $(LIBS)
