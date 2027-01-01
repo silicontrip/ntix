@@ -273,7 +273,7 @@ NTDLL_OBJECT_EXPORTS
 		HANDLE hSym;
 		NTSTATUS s = _NtOpenSymbolicLinkObject(&hSym,am,&p.oa(0));
 		if (!NT_SUCCESS(s))
-			throw nexception("NtixObjectLib::open_symbolic_link",s);
+			throw nexception("NtixObjectLib::open_symbolic_link " + p.str(),s);
 		return hSym;
 	}
 
