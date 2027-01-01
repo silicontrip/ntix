@@ -69,20 +69,17 @@ int main (int argc, char* argv[])
 		try {
 			if (parent)
 			{
-				cerr << "parent" << endl;
 				vector<npath> elements;
 				npath p = n;
 				while (!nfl->exists(p.parent().resolve()))
 				{
 					p = p.parent();
-					cerr << "parent: " << p << " not exist" << endl;
 
 					elements.push_back(p);
 				}
 				for (int el =elements.size(); el > 0; el--)
 				{
 					npath pp = elements[el-1];
-					cerr << "make parent: " << pp  << endl;
 
 					handle hFile = nfl->open(pp.resolve(),SYNCHRONIZE,0,FILE_CREATE,FILE_DIRECTORY_FILE|FILE_SYNCHRONOUS_IO_NONALERT);
 					if(verbose)
